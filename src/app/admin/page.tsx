@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { bookingView } from "@/lib/bookings";
 import { CATEGORIES } from "@/lib/catalog";
-import { db, syncDb } from "@/lib/db";
+import { db, storageMode, syncDb } from "@/lib/db";
 import { headers } from "next/headers";
 import { isAdmin } from "@/lib/session";
 import { allSlots, bookableDates, istDate, slotGroup } from "@/lib/slots";
@@ -54,7 +54,7 @@ export default async function AdminPage() {
         phoneId: !!process.env.WHATSAPP_PHONE_NUMBER_ID,
         verify: !!process.env.WHATSAPP_VERIFY_TOKEN,
         secret: !!process.env.WHATSAPP_APP_SECRET,
-        storage: !!(process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL),
+        storage: storageMode === "redis",
         webhookUrl: `${process.env.NEXT_PUBLIC_SITE_URL || `https://${headers().get("x-forwarded-host") || headers().get("host")}`}/api/whatsapp/webhook`,
         lastInbound: d.notifications.find((n) => n.message.startsWith("⬅️"))?.at ?? null,
       }}

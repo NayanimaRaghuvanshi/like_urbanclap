@@ -61,8 +61,17 @@ function migrate(d: DB): boolean {
 }
 
 const DB_VERSION = 1;
-const REDIS_URL = process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL;
-const REDIS_TOKEN = process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN;
+/** Find Upstash/Vercel KV REST credentials, including names with a custom prefix (e.g. STORAGE_KV_REST_API_URL). */
+function envBySuffix(...suffixes: string[]): string | undefined {
+  for (const suffix of suffixes) {
+    if (process.env[suffix]) return process.env[suffix];
+    const key = Object.keys(process.env).find((k) => k.endsWith("_" + suffix) && !k.includes("READ_ONLY") && process.env[k]);
+    if (key) return process.env[key];
+  }
+  return undefined;
+}
+const REDIS_URL = envBySuffix("UPSTASH_REDIS_REST_URL", "KV_REST_API_URL");
+const REDIS_TOKEN = envBySuffix("UPSTASH_REDIS_REST_TOKEN", "KV_REST_API_TOKEN");
 const KEY = process.env.REDIS_KEY_PREFIX || "homeserv";
 export const storageMode: "redis" | "file" = REDIS_URL && REDIS_TOKEN ? "redis" : "file";
 
