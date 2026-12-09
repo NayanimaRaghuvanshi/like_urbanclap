@@ -154,6 +154,8 @@ function BookingsTab({ bookings, providers, today, run }: Props & { run: Run }) 
 function ManageBooking({ b, providers, run }: { b: AdminBooking; providers: Provider[]; run: Run }) {
   const eligible = providers.filter((p) => p.isActive && p.categories.includes(b.category));
   const [pid, setPid] = useState(b.providerId ?? eligible[0]?.id ?? "");
+  const [adding, setAdding] = useState(false);
+  const [created, setCreated] = useState<{ name: string; phone: string; pin: string } | null>(null);
   const canAssign = ["confirmed", "assigned"].includes(b.status);
   return (
     <div className="space-y-4 text-sm">
@@ -170,11 +172,27 @@ function ManageBooking({ b, providers, run }: { b: AdminBooking; providers: Prov
         <div className="flex gap-2">{b.photos.map((ph, i) => <a key={i} href={ph} target="_blank" rel="noopener noreferrer"><img src={ph} alt="" className="h-20 w-20 rounded-lg object-cover" /></a>)}</div>
       )}
       {canAssign && (
-        <div className="flex gap-2">
-          <select className="input" value={pid} onChange={(e) => setPid(e.target.value)} aria-label="Professional">
-            {eligible.map((p) => <option key={p.id} value={p.id}>{p.name}{p.rating > 0 ? ` (⭐ ${p.rating})` : ""}{p.leaveDates.includes(b.date) ? " — on leave" : ""}</option>)}
-          </select>
-          <button className="btn-primary shrink-0" disabled={!pid} onClick={() => run({ op: "assign", bookingId: b.id, providerId: pid }, "Assigned")}>{b.providerId ? "Reassign" : "Assign"}</button>
+        <div className="space-y-3 rounded-xl border border-slate-200 p-4">
+          <p className="font-semibold">👷 {b.providerId ? "Assigned professional" : "Assign a professional"}</p>
+          {eligible.length > 0 && (
+            <div className="flex gap-2">
+              <select className="input" value={pid} onChange={(e) => setPid(e.target.value)} aria-label="Professional">
+                {eligible.map((p) => <option key={p.id} value={p.id}>{p.name} · {p.phone}{p.rating > 0 ? ` (⭐ ${p.rating})` : ""}{p.leaveDates.includes(b.date) ? " — on leave" : ""}</option>)}
+              </select>
+              <button className="btn-primary shrink-0" disabled={!pid} onClick={() => run({ op: "assign", bookingId: b.id, providerId: pid }, "Assigned")}>{b.providerId ? "Reassign" : "Assign"}</button>
+            </div>
+          )}
+          {eligible.length === 0 && <p className="text-ink-muted">No {b.categoryName.toLowerCase()} professionals added yet. Add their details below and they'll be assigned to this booking.</p>}
+          {eligible.length > 0 && !adding && <button className="btn-ghost btn-sm -ml-3" onClick={() => setAdding(true)}>+ Add a new professional</button>}
+          {(eligible.length === 0 || adding) && <QuickAddPro b={b} run={run} onDone={(c) => { setAdding(false); setCreated(c); }} />}
+          {created && (
+            <div className="rounded-xl bg-success-50 p-4 text-emerald-800">
+              <p className="font-semibold">✅ {created.name} added and assigned.</p>
+              <p className="mt-1">Send them their partner login so they can see the job and enter the customer&apos;s OTPs:</p>
+              <p className="mt-2 rounded-lg bg-white p-3 font-mono text-xs text-ink">{window.location.origin}/pro<br />Mobile: {created.phone}<br />PIN: {created.pin}</p>
+              <p className="mt-2 text-xs">You can change the PIN any time in Providers → Edit.</p>
+            </div>
+          )}
         </div>
       )}
       <div className="flex flex-wrap gap-2">
@@ -190,6 +208,42 @@ function ManageBooking({ b, providers, run }: { b: AdminBooking; providers: Prov
         <ul className="space-y-1 text-xs text-ink-muted">{b.timeline.map((t, i) => <li key={i}>{new Date(t.at).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })} — {t.status}{t.note ? ` · ${t.note}` : ""}</li>)}</ul>
       </div>
     </div>
+  );
+}
+
+/** Add a professional for this booking's service and assign them in one step. */
+function QuickAddPro({ b, run, onDone }: { b: AdminBooking; run: Run; onDone: (c: { name: string; phone: string; pin: string }) => void }) {
+  const [f, setF] = useState({ name: "", phone: "", speciality: b.categoryName, experienceYears: "", aadhaarVerified: false, policeVerified: false });
+  const [busy, setBusy] = useState(false);
+  const valid = f.name.trim().length >= 2 && /^[6-9]\d{9}$/.test(f.phone);
+  return (
+    <form
+      className="grid gap-3 rounded-xl bg-slate-50 p-4 sm:grid-cols-2"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        if (!valid) return;
+        setBusy(true);
+        const pin = String(Math.floor(1000 + Math.random() * 9000));
+        const slug = f.name.toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 30) || "pro";
+        const id = `${slug}-${Math.random().toString(36).slice(2, 6)}`;
+        const ok =
+          (await run({ op: "upsertProvider", provider: { id, name: f.name.trim(), phone: f.phone, pin, categories: [b.category], speciality: f.speciality.trim() || b.categoryName, experienceYears: Number(f.experienceYears) || 0, aadhaarVerified: f.aadhaarVerified, policeVerified: f.policeVerified, isActive: true } }, "Professional added")) &&
+          (await run({ op: "assign", bookingId: b.id, providerId: id }, "Assigned"));
+        setBusy(false);
+        if (ok) onDone({ name: f.name.trim(), phone: "+91 " + f.phone, pin });
+      }}
+    >
+      <label className="block"><span className="label">Name *</span><input className="input" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder="e.g. Ravi Kumar" /></label>
+      <label className="block"><span className="label">Mobile number *</span>
+        <div className="flex gap-2"><span className="input flex w-14 shrink-0 items-center justify-center text-ink-muted">+91</span><input className="input" inputMode="numeric" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value.replace(/\D/g, "").slice(0, 10) })} placeholder="10-digit number" /></div>
+      </label>
+      <label className="block"><span className="label">Speciality</span><input className="input" value={f.speciality} onChange={(e) => setF({ ...f, speciality: e.target.value })} /></label>
+      <label className="block"><span className="label">Experience (years)</span><input className="input" inputMode="numeric" value={f.experienceYears} onChange={(e) => setF({ ...f, experienceYears: e.target.value.replace(/\D/g, "").slice(0, 2) })} placeholder="e.g. 5" /></label>
+      <label className="flex items-center gap-2"><input type="checkbox" className="h-5 w-5 accent-primary" checked={f.aadhaarVerified} onChange={(e) => setF({ ...f, aadhaarVerified: e.target.checked })} />Aadhaar KYC done</label>
+      <label className="flex items-center gap-2"><input type="checkbox" className="h-5 w-5 accent-primary" checked={f.policeVerified} onChange={(e) => setF({ ...f, policeVerified: e.target.checked })} />Police verification done</label>
+      <p className="text-xs text-ink-muted sm:col-span-2">Tick verification only if you've actually checked their documents — customers see these badges. A 4-digit login PIN is created for them automatically.</p>
+      <button className="btn-primary sm:col-span-2" disabled={!valid || busy}>{busy ? "Saving…" : "Add & assign to this booking"}</button>
+    </form>
   );
 }
 
