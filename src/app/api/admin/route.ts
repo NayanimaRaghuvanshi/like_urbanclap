@@ -2,6 +2,7 @@ import { z } from "zod";
 import { body, fail, handle, normalizePhone, ok } from "@/lib/api";
 import { advanceBooking, assignProvider, cancelBooking } from "@/lib/bookings";
 import { smsNextCode } from "@/lib/jobCodes";
+import { alertStaff, sendWaAlert } from "@/lib/push";
 import { mutate, resetDb } from "@/lib/db";
 import { isAdmin } from "@/lib/session";
 import { SUPPORT_PHONE } from "@/lib/config";
@@ -56,6 +57,9 @@ const Op = z.discriminatedUnion("op", [
   z.object({ op: z.literal("upsertPromo"), promo: z.object({ code: z.string().regex(/^[A-Z0-9]{3,20}$/, "Code: 3–20 uppercase letters/numbers"), percent: z.number().min(1).max(90), maxOff: z.number().min(1), minOrder: z.number().min(0), active: z.boolean() }) }),
   z.object({ op: z.literal("deletePromo"), code: z.string() }),
   z.object({ op: z.literal("reset") }),
+  z.object({ op: z.literal("waAlertAdd"), phone: z.string().max(20), apikey: z.string().trim().min(3, "Paste the API key CallMeBot sent you").max(40) }),
+  z.object({ op: z.literal("waAlertRemove"), phone: z.string().max(20) }),
+  z.object({ op: z.literal("waAlertTest") }),
   z.object({ op: z.literal("waPreview"), text: z.string().max(500), phone: z.string().max(20).optional() }),
 ]);
 
@@ -129,6 +133,28 @@ export const POST = (req: Request) =>
       case "reset":
         resetDb();
         break;
+      case "waAlertAdd": {
+        const phone = normalizePhone(o.phone);
+        if (!phone) return fail("Enter a valid 10-digit WhatsApp number", 422);
+        // Verify the key works before saving, so a typo is caught now rather than on the first booking.
+        try {
+          await sendWaAlert(phone, o.apikey, "✅ *HomeServ booking alerts are on.*\nYou'll get a WhatsApp message here for every new booking, cancellation and reschedule.");
+        } catch (e) {
+          return fail(`CallMeBot didn't accept this number + key: ${(e as Error).message}. Check you sent the activation message from this WhatsApp number and copied the key exactly.`, 422);
+        }
+        mutate((d) => {
+          const list = (d.settings.waAlerts ?? []).filter((w) => w.phone !== phone);
+          d.settings.waAlerts = [...list, { phone, apikey: o.apikey, addedAt: new Date().toISOString() }];
+        });
+        return ok({ ok: true });
+      }
+      case "waAlertRemove":
+        mutate((d) => void (d.settings.waAlerts = (d.settings.waAlerts ?? []).filter((w) => w.phone !== normalizePhone(o.phone) && w.phone !== o.phone)));
+        break;
+      case "waAlertTest": {
+        const r = await alertStaff({ title: "🔔 Test alert from HomeServ", body: "WhatsApp booking alerts are working.", url: "/admin" });
+        return ok({ ok: true, ...r });
+      }
       case "waPreview": {
         const d = db();
         const phone = o.phone ? normalizePhone(o.phone) ?? "+910000000000" : "+910000000000";

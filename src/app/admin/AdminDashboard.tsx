@@ -25,6 +25,7 @@ interface Props {
   dates: string[];
   slots: number[];
   pushDevices: number;
+  waAlerts: string[];
   whatsapp: { token: boolean; phoneId: boolean; verify: boolean; secret: boolean; storage: boolean; webhookUrl: string; lastInbound: string | null };
   analytics: { total: number; active: number; completed: number; cancelled: number; revenue: number; pendingPay: number; avgRating: number | null; newReviews: number; byCategory: Bar[]; popular: Bar[]; localities: Bar[]; heat: number[][]; days: string[]; groups: string[] };
 }
@@ -74,6 +75,7 @@ export function AdminDashboard(p: Props) {
         </div>
       </div>
       <AlertsCard devices={p.pushDevices} />
+      <WhatsAppAlertsCard numbers={p.waAlerts} run={run} />
       <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
         <Stat label="Active bookings" value={p.analytics.active} />
         <Stat label="Completed" value={p.analytics.completed} />
@@ -560,6 +562,71 @@ function AlertsCard({ devices }: { devices: number }) {
         <div className="flex gap-2">
           <button className="btn-outline btn-sm" disabled={busy} onClick={async () => { const r = await api<{ sent: number }>("/api/admin/push", { json: { op: "test", endpoint } }); toast(r.sent ? "Test sent" : "Couldn't reach this device — try turning alerts off and on", r.sent ? "ok" : "err"); }}>Send test</button>
           <button className="btn-ghost btn-sm" disabled={busy} onClick={disable}>Turn off</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Booking alerts on the owner's WhatsApp via CallMeBot (free; you link your own number once). */
+function WhatsAppAlertsCard({ numbers, run }: { numbers: string[]; run: Run }) {
+  const [open, setOpen] = useState(false);
+  const [phone, setPhone] = useState("");
+  const [key, setKey] = useState("");
+  const [busy, setBusy] = useState(false);
+  const on = numbers.length > 0;
+  return (
+    <div className={`mt-3 rounded-2xl border p-4 text-sm ${on ? "border-success/40 bg-success-50" : "border-secondary/40 bg-secondary-50"}`}>
+      <div className="flex flex-wrap items-center gap-3">
+        <span className="text-2xl">💬</span>
+        <div className="min-w-[200px] flex-1">
+          <p className="font-semibold">{on ? "WhatsApp booking alerts are ON" : "Get booking alerts on WhatsApp"}</p>
+          <p className="text-ink-muted">{on ? `Sending to ${numbers.map((n) => n.replace(/^\+91(\d{5})(\d{5})$/, "+91 $1 $2")).join(", ")}` : "A WhatsApp message for every new booking, cancellation and reschedule. Free, 2-minute setup."}</p>
+        </div>
+        <div className="flex gap-2">
+          {on && <button className="btn-outline btn-sm" disabled={busy} onClick={async () => { setBusy(true); await run({ op: "waAlertTest" }, "Test sent — check WhatsApp"); setBusy(false); }}>Send test</button>}
+          <button className={on ? "btn-ghost btn-sm" : "btn-primary"} onClick={() => setOpen((v) => !v)}>{open ? "Close" : on ? "Add / remove numbers" : "💬 Set up WhatsApp alerts"}</button>
+        </div>
+      </div>
+      {open && (
+        <div className="mt-4 grid gap-4 rounded-xl bg-white p-4 md:grid-cols-2">
+          <ol className="list-decimal space-y-2 pl-5 text-ink">
+            <li>
+              Open{" "}
+              <a className="font-semibold text-primary underline" href="https://www.callmebot.com/blog/free-api-whatsapp-messages/" target="_blank" rel="noopener noreferrer">CallMeBot&apos;s WhatsApp page</a>{" "}
+              and save the phone number it shows in your contacts.
+            </li>
+            <li>From the WhatsApp that should get alerts, send that contact: <b>I allow callmebot to send me messages</b></li>
+            <li>Within a minute you&apos;ll get a reply with your <b>API key</b> (a number like 123456).</li>
+            <li>Enter your WhatsApp number and that key here, then tap <b>Save</b>. You&apos;ll get a confirmation message straight away.</li>
+          </ol>
+          <form
+            className="space-y-3"
+            onSubmit={async (e) => {
+              e.preventDefault();
+              setBusy(true);
+              const okk = await run({ op: "waAlertAdd", phone, apikey: key.trim() }, "Saved — check WhatsApp for the confirmation");
+              setBusy(false);
+              if (okk) (setPhone(""), setKey(""), setOpen(false));
+            }}
+          >
+            <label className="block"><span className="label">Your WhatsApp number</span>
+              <div className="flex gap-2"><span className="input flex w-14 shrink-0 items-center justify-center text-ink-muted">+91</span><input className="input" inputMode="numeric" placeholder="10-digit number" value={phone} onChange={(e) => setPhone(e.target.value.replace(/\D/g, "").slice(0, 10))} /></div>
+            </label>
+            <label className="block"><span className="label">CallMeBot API key</span><input className="input" placeholder="e.g. 123456" value={key} onChange={(e) => setKey(e.target.value)} autoComplete="off" /></label>
+            <button className="btn-primary w-full" disabled={busy || phone.length !== 10 || key.trim().length < 3}>{busy ? "Checking…" : "Save & send confirmation"}</button>
+            {numbers.length > 0 && (
+              <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200">
+                {numbers.map((n) => (
+                  <li key={n} className="flex items-center justify-between px-3 py-2">
+                    <span>{n.replace(/^\+91(\d{5})(\d{5})$/, "+91 $1 $2")}</span>
+                    <button type="button" className="text-xs font-semibold text-danger" onClick={() => confirm(`Stop WhatsApp alerts to ${n}?`) && run({ op: "waAlertRemove", phone: n }, "Removed")}>Remove</button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <p className="text-xs text-ink-muted">Add a number for each person who should be told (owner, manager). CallMeBot is a free third-party service; messages may occasionally be delayed.</p>
+          </form>
         </div>
       )}
     </div>

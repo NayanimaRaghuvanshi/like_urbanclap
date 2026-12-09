@@ -183,6 +183,8 @@ export interface Settings {
   slotCapacity: Partial<Record<CategorySlug, number>>;
   /** Blocked slots: key `${date}|${slot}` or `${date}|*` for the whole day */
   blocked: string[];
+  /** Owner/staff WhatsApp numbers that get booking alerts via CallMeBot */
+  waAlerts?: { phone: string; apikey: string; addedAt: string }[];
 }
 
 export interface NotificationLog {

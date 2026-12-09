@@ -36,7 +36,7 @@ export interface Alert {
 }
 
 /** Send an alert to every subscribed device. Never throws; removes subscriptions that have expired. */
-export async function alertStaff(a: Alert, only?: string[]): Promise<{ sent: number; failed: number }> {
+async function pushStaff(a: Alert, only?: string[]): Promise<{ sent: number; failed: number }> {
   const subs = (db().pushSubs ?? []).filter((s) => !only || only.includes(s.endpoint));
   if (!subs.length) return { sent: 0, failed: 0 };
   const { publicKey, privateKey } = vapidKeys();
@@ -58,4 +58,49 @@ export async function alertStaff(a: Alert, only?: string[]): Promise<{ sent: num
   );
   if (dead.length) mutate((d) => void (d.pushSubs = (d.pushSubs ?? []).filter((s) => !dead.includes(s.endpoint))));
   return { sent, failed: subs.length - sent };
+}
+
+/* ---------- WhatsApp alerts via CallMeBot (free, for messaging your own WhatsApp) ---------- */
+const CALLMEBOT = process.env.CALLMEBOT_API_BASE || "https://api.callmebot.com";
+
+export function waAlertText(a: Alert) {
+  const link = SITE_URL.startsWith("http://localhost") ? "" : `\n👉 ${SITE_URL}${a.url ?? "/admin"}`;
+  return `*${a.title}*\n${a.body}${link}`;
+}
+
+/** Send one WhatsApp message to a number linked with CallMeBot. Throws with a readable reason on failure. */
+export async function sendWaAlert(phone: string, apikey: string, text: string) {
+  const u = new URL(CALLMEBOT + "/whatsapp.php");
+  u.searchParams.set("phone", phone.replace(/\D/g, ""));
+  u.searchParams.set("text", text.slice(0, 1500));
+  u.searchParams.set("apikey", apikey);
+  const res = await fetch(u, { cache: "no-store" });
+  const body = (await res.text()).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+  if (!res.ok || /invalid|error|not allowed|wrong/i.test(body)) throw new Error(body.slice(0, 160) || `CallMeBot error ${res.status}`);
+}
+
+async function whatsappStaff(a: Alert): Promise<{ sent: number; failed: number }> {
+  const list = db().settings.waAlerts ?? [];
+  if (!list.length) return { sent: 0, failed: 0 };
+  const text = waAlertText(a);
+  let sent = 0;
+  // CallMeBot allows roughly one message every few seconds per number; send to each number once.
+  await Promise.all(
+    list.map(async (w) => {
+      try {
+        await sendWaAlert(w.phone, w.apikey, text);
+        sent++;
+      } catch (e) {
+        console.error("[wa-alert]", w.phone.slice(-4), (e as Error).message);
+      }
+    })
+  );
+  return { sent, failed: list.length - sent };
+}
+
+/** Alert the owner/staff on every channel they set up: phone/computer notifications and WhatsApp. Never throws. */
+export async function alertStaff(a: Alert, onlyPushEndpoints?: string[]): Promise<{ sent: number; failed: number }> {
+  if (onlyPushEndpoints) return pushStaff(a, onlyPushEndpoints);
+  const [p, w] = await Promise.all([pushStaff(a), whatsappStaff(a)]);
+  return { sent: p.sent + w.sent, failed: p.failed + w.failed };
 }

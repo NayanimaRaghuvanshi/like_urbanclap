@@ -40,7 +40,7 @@ export default async function AdminPage() {
       bookings={bookings}
       providers={d.providers}
       services={d.services}
-      settings={d.settings}
+      settings={{ ...d.settings, waAlerts: undefined }}
       reviews={d.reviews}
       promos={d.promos}
       waitlist={d.waitlist}
@@ -50,6 +50,7 @@ export default async function AdminPage() {
       dates={bookableDates()}
       slots={allSlots()}
       pushDevices={(d.pushSubs ?? []).length}
+      waAlerts={(d.settings.waAlerts ?? []).map((w) => w.phone)}
       whatsapp={{
         token: !!process.env.WHATSAPP_ACCESS_TOKEN,
         phoneId: !!process.env.WHATSAPP_PHONE_NUMBER_ID,
