@@ -119,3 +119,13 @@ test("no sample data ships, and booking works before any professional is added",
   assert.equal(slotAvailability({ ...base, settings: { slotCapacity: { painting: 5 }, blocked: [] } }).find((s) => s.slot === 570)!.available, 5);
   assert.equal(pickProvider(base, 570), undefined); // waits for admin assignment
 });
+
+test("place search results map to address fields", async () => {
+  const { toPlace } = await import("../src/lib/geocode.ts");
+  const p = toPlace({ geometry: { coordinates: [77.6474, 12.8878] }, properties: { name: "Sobha Silicon Oasis", osm_key: "building", street: "Hosa Road", district: "Kudlu", city: "Bengaluru", postcode: "560068" } });
+  assert.deepEqual([p.label, p.building, p.locality, p.pin, p.lat, p.lng], ["Sobha Silicon Oasis", "Sobha Silicon Oasis", "Kudlu", "560068", 12.8878, 77.6474]);
+  const road = toPlace({ geometry: { coordinates: [77.64, 12.91] }, properties: { street: "27th Main Road", district: "HSR Layout Sector 1", postcode: "5601", osm_key: "highway" } });
+  assert.equal(road.building, undefined);
+  assert.equal(road.pin, undefined); // not a valid 6-digit PIN
+  assert.equal(road.locality, "HSR Layout Sector 1");
+});

@@ -2,7 +2,7 @@
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { OtpLogin, useMe } from "@/components/OtpLogin";
 import { SlotPicker } from "@/components/SlotPicker";
 import { api, useStore, useToast } from "@/components/store";
@@ -14,6 +14,8 @@ import { checkServiceable } from "@/lib/geo";
 import { compressImage } from "@/lib/image";
 import type { Address, Quote } from "@/lib/types";
 import { WaitlistForm } from "@/components/LocationChecker";
+import { LocationSearch } from "@/components/LocationSearch";
+import { reversePlace, type Place } from "@/lib/geocode";
 
 const MapPicker = dynamic(() => import("@/components/MapPicker"), { ssr: false, loading: () => <div className="skeleton h-72 w-full rounded-2xl" /> });
 
@@ -112,6 +114,28 @@ export function BookingFlow() {
     setStep(s);
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
+
+  /** Fill area/PIN (and building if empty) from a place; searched places overwrite area/PIN, pin moves only fill blanks. */
+  function setFromPlace(p: Place, fromSearch: boolean) {
+    setD((x) => {
+      const a = { ...x.address, lat: p.lat, lng: p.lng };
+      if (p.locality && (fromSearch || !a.locality?.trim())) a.locality = p.locality;
+      if (p.pin && (fromSearch || !a.pin)) a.pin = p.pin;
+      if (p.building && !a.building?.trim()) a.building = p.building;
+      return { ...x, address: a };
+    });
+  }
+
+  /** Pin dragged / GPS: move, then look up the area and PIN to fill any empty fields. */
+  const reverseCtrl = useRef<AbortController>();
+  function movePin(lat: number, lng: number) {
+    setD((x) => ({ ...x, address: { ...x.address, lat, lng } }));
+    reverseCtrl.current?.abort();
+    reverseCtrl.current = new AbortController();
+    reversePlace(lat, lng, reverseCtrl.current.signal)
+      .then((p) => p && setFromPlace({ ...p, lat, lng, building: undefined }, false))
+      .catch(() => {});
+  }
 
   async function confirm() {
     setErr("");
@@ -222,6 +246,26 @@ export function BookingFlow() {
 
       {step === 3 && (
         <div className="space-y-5">
+          <div className="card space-y-3 p-4">
+            <p className="text-sm font-semibold">Find your address</p>
+            <LocationSearch onPick={(p) => setFromPlace(p, true)} />
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-sm text-ink-muted">Then drag the 📍 pin to your exact building so our pro can find you.</p>
+              <button
+                className="btn-outline btn-sm"
+                onClick={() =>
+                  navigator.geolocation?.getCurrentPosition(
+                    (p) => movePin(p.coords.latitude, p.coords.longitude),
+                    () => toast("Couldn't get your location — please allow access or drag the pin.", "err"),
+                    { enableHighAccuracy: true, timeout: 10000 }
+                  )
+                }
+              >
+                📍 Use My Current Location
+              </button>
+            </div>
+            <MapPicker value={d.address.lat !== undefined ? { lat: d.address.lat, lng: d.address.lng! } : undefined} onChange={(p) => movePin(p.lat, p.lng)} />
+          </div>
           <div className="card grid gap-4 p-5 sm:grid-cols-2">
             <Field label="Flat / House No. *" value={d.address.line1} onChange={(v) => setD({ ...d, address: { ...d.address, line1: v } })} autoComplete="address-line1" />
             <Field label="Building / Society Name *" value={d.address.building} onChange={(v) => setD({ ...d, address: { ...d.address, building: v } })} autoComplete="address-line2" />
@@ -241,24 +285,6 @@ export function BookingFlow() {
               <datalist id="localities">{LOCALITIES.map((l) => <option key={l.slug} value={l.name} />)}</datalist>
             </label>
             <Field label="PIN Code *" value={d.address.pin} inputMode="numeric" onChange={(v) => setD({ ...d, address: { ...d.address, pin: v.replace(/\D/g, "").slice(0, 6) } })} autoComplete="postal-code" />
-          </div>
-          <div className="card p-4">
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-              <p className="text-sm font-medium">Drag the 📍 pin to your exact building so our pro can find you.</p>
-              <button
-                className="btn-outline btn-sm"
-                onClick={() =>
-                  navigator.geolocation?.getCurrentPosition(
-                    (p) => setD((x) => ({ ...x, address: { ...x.address, lat: p.coords.latitude, lng: p.coords.longitude } })),
-                    () => toast("Couldn't get your location — please allow access or drag the pin.", "err"),
-                    { enableHighAccuracy: true, timeout: 10000 }
-                  )
-                }
-              >
-                📍 Use My Current Location
-              </button>
-            </div>
-            <MapPicker value={d.address.lat !== undefined ? { lat: d.address.lat, lng: d.address.lng! } : undefined} onChange={(p) => setD((x) => ({ ...x, address: { ...x.address, ...p } }))} />
           </div>
           {geo ? (
             geo.serviceable ? (
