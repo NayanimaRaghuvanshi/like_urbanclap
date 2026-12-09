@@ -1,6 +1,7 @@
 import "server-only";
 import fs from "node:fs";
 import path from "node:path";
+import { randomBytes } from "node:crypto";
 import { SEED_SERVICES } from "./catalog";
 import { DEFAULT_SETTINGS, LEGACY_DEMO_PROVIDER_IDS, SEED_PROVIDERS, seedReviews } from "./seed";
 import type { Booking, Customer, NotificationLog, Promo, Provider, Review, Service, Settings } from "./types";
@@ -50,6 +51,8 @@ export interface DB {
   pushSubs?: PushSub[];
   /** Web Push signing keys, generated once if not provided via env */
   vapid?: { publicKey: string; privateKey: string };
+  /** Random server secret for signing cookies (used when SESSION_SECRET is not set) */
+  secret?: string;
   /** Data migrations already applied */
   migrated?: number;
 }
@@ -120,6 +123,7 @@ const g = globalThis as unknown as {
   __hsFlushing?: Promise<void>;
   __hsPhotos?: Record<string, string>;
   __hsWarned?: boolean;
+  __hsSecret?: string;
 };
 
 /* ---------------- Redis REST ---------------- */
@@ -160,6 +164,7 @@ export async function syncDb(): Promise<void> {
     db();
     return;
   }
+  await loadSecret();
   if (g.__hsFlushing) await g.__hsFlushing;
   if (g.__hsDirty) return; // local changes not yet written — keep them
   const raw = await redis<string | null>(["GET", `${KEY}:db`]);
@@ -174,6 +179,27 @@ export async function syncDb(): Promise<void> {
   }
   g.__hsDb = data ?? fresh();
   if (!data || migrate(g.__hsDb)) g.__hsDirty = true;
+}
+
+/**
+ * One random signing secret shared by every server instance. Redis: created atomically with SET NX in its own key,
+ * so two instances starting together can't end up with different secrets. File mode: stored in the data file.
+ */
+async function loadSecret() {
+  if (g.__hsSecret) return;
+  const candidate = randomBytes(32).toString("hex");
+  await redis(["SET", `${KEY}:secret`, candidate, "NX"]);
+  g.__hsSecret = (await redis<string | null>(["GET", `${KEY}:secret`])) ?? candidate;
+}
+
+export function storedSecret(): string {
+  if (storageMode === "redis") {
+    if (!g.__hsSecret) throw new Error("Secret not loaded — call syncDb() first");
+    return g.__hsSecret;
+  }
+  const d = db();
+  if (!d.secret) mutate((x) => void (x.secret = randomBytes(32).toString("hex")));
+  return db().secret!;
 }
 
 /** Mark state as changed. File mode writes immediately; Redis mode writes on `flush()`. */

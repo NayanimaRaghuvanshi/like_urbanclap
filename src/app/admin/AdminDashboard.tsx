@@ -25,6 +25,7 @@ interface Props {
   dates: string[];
   slots: number[];
   pushDevices: number;
+  passwordSource: "env" | "dashboard" | "default";
   waAlerts: string[];
   whatsapp: { token: boolean; phoneId: boolean; verify: boolean; secret: boolean; storage: boolean; webhookUrl: string; lastInbound: string | null };
   analytics: { total: number; active: number; completed: number; cancelled: number; revenue: number; pendingPay: number; avgRating: number | null; newReviews: number; byCategory: Bar[]; popular: Bar[]; localities: Bar[]; heat: number[][]; days: string[]; groups: string[] };
@@ -43,7 +44,7 @@ export function AdminLogin() {
         <label className="block"><span className="label">Password</span><input className="input" type="password" value={pw} onChange={(e) => setPw(e.target.value)} autoFocus /></label>
         {err && <p className="text-sm text-danger">{err}</p>}
         <button className="btn-primary w-full">Log in</button>
-        <p className="text-xs text-ink-muted">Set ADMIN_PASSWORD in the environment (default for local dev: admin123).</p>
+        <p className="text-xs text-ink-muted">For HomeServ staff only.</p>
       </form>
     </div>
   );
@@ -71,9 +72,15 @@ export function AdminDashboard(p: Props) {
         <div className="flex gap-2">
           <button className="btn-outline btn-sm" onClick={() => router.refresh()}>↻ Refresh</button>
           <button className="btn-outline btn-sm" onClick={() => confirm("Delete ALL data — bookings, customers, providers, reviews — and start fresh? This cannot be undone.") && run({ op: "reset" }, "All data reset")}>Reset all data</button>
+          <PasswordButton source={p.passwordSource} run={run} />
           <button className="btn-outline btn-sm" onClick={async () => { await api("/api/admin/login", { method: "DELETE" }); router.refresh(); }}>Log out</button>
         </div>
       </div>
+      {p.passwordSource === "default" && (
+        <div className="mt-4 rounded-2xl border border-danger/40 bg-danger-50 p-4 text-sm text-red-800">
+          ⚠️ <b>You&apos;re using the default password (admin123).</b> Anyone who guesses it can see your customers&apos; details. Tap <b>Change password</b> above now.
+        </div>
+      )}
       <AlertsCard devices={p.pushDevices} />
       <WhatsAppAlertsCard numbers={p.waAlerts} run={run} />
       <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -630,6 +637,40 @@ function WhatsAppAlertsCard({ numbers, run }: { numbers: string[]; run: Run }) {
         </div>
       )}
     </div>
+  );
+}
+
+function PasswordButton({ source, run }: { source: "env" | "dashboard" | "default"; run: Run }) {
+  const [open, setOpen] = useState(false);
+  const [f, setF] = useState({ current: "", next: "", again: "" });
+  const mismatch = f.again.length > 0 && f.next !== f.again;
+  return (
+    <>
+      <button className={`btn-sm ${source === "default" ? "btn bg-danger text-white hover:bg-red-600" : "btn-outline"}`} onClick={() => setOpen(true)}>🔑 Change password</button>
+      <Sheet open={open} onClose={() => setOpen(false)} title="Change admin password">
+        {source === "env" ? (
+          <p className="text-sm text-ink-muted">Your password is set in Vercel (Settings → Environment Variables → ADMIN_PASSWORD). Change it there and redeploy.</p>
+        ) : (
+          <form
+            className="space-y-3"
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (await run({ op: "changePassword", current: f.current, next: f.next }, "Password changed")) {
+                setF({ current: "", next: "", again: "" });
+                setOpen(false);
+              }
+            }}
+          >
+            <label className="block"><span className="label">Current password</span><input className="input" type="password" autoComplete="current-password" value={f.current} onChange={(e) => setF({ ...f, current: e.target.value })} /></label>
+            <label className="block"><span className="label">New password (at least 10 characters)</span><input className="input" type="password" autoComplete="new-password" value={f.next} onChange={(e) => setF({ ...f, next: e.target.value })} /></label>
+            <label className="block"><span className="label">Type it again</span><input className="input" type="password" autoComplete="new-password" value={f.again} onChange={(e) => setF({ ...f, again: e.target.value })} /></label>
+            {mismatch && <p className="text-sm text-danger">The two new passwords don&apos;t match.</p>}
+            <button className="btn-primary w-full" disabled={!f.current || f.next.length < 10 || f.next !== f.again}>Change password</button>
+            <p className="text-xs text-ink-muted">Everyone logged in to admin on other devices will be logged out.</p>
+          </form>
+        )}
+      </Sheet>
+    </>
   );
 }
 

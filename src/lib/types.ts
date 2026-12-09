@@ -185,6 +185,8 @@ export interface Settings {
   blocked: string[];
   /** Owner/staff WhatsApp numbers that get booking alerts via CallMeBot */
   waAlerts?: { phone: string; apikey: string; addedAt: string }[];
+  /** Admin password set from the dashboard: "scrypt$salt$hash" (ADMIN_PASSWORD env overrides) */
+  adminPass?: string;
 }
 
 export interface NotificationLog {

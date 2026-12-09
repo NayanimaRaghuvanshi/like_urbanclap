@@ -4,7 +4,7 @@ import { advanceBooking, assignProvider, cancelBooking } from "@/lib/bookings";
 import { smsNextCode } from "@/lib/jobCodes";
 import { alertStaff, sendWaAlert } from "@/lib/push";
 import { mutate, resetDb } from "@/lib/db";
-import { isAdmin } from "@/lib/session";
+import { changeAdminPassword, isAdmin } from "@/lib/session";
 import { SUPPORT_PHONE } from "@/lib/config";
 import { db } from "@/lib/db";
 import { botReply } from "@/lib/whatsappBot";
@@ -60,6 +60,7 @@ const Op = z.discriminatedUnion("op", [
   z.object({ op: z.literal("waAlertAdd"), phone: z.string().max(20), apikey: z.string().trim().min(3, "Paste the API key CallMeBot sent you").max(40) }),
   z.object({ op: z.literal("waAlertRemove"), phone: z.string().max(20) }),
   z.object({ op: z.literal("waAlertTest") }),
+  z.object({ op: z.literal("changePassword"), current: z.string().max(200), next: z.string().max(200) }),
   z.object({ op: z.literal("waPreview"), text: z.string().max(500), phone: z.string().max(20).optional() }),
 ]);
 
@@ -151,6 +152,11 @@ export const POST = (req: Request) =>
       case "waAlertRemove":
         mutate((d) => void (d.settings.waAlerts = (d.settings.waAlerts ?? []).filter((w) => w.phone !== normalizePhone(o.phone) && w.phone !== o.phone)));
         break;
+      case "changePassword": {
+        const err = changeAdminPassword(o.current, o.next);
+        if (err) return fail(err, 422);
+        return ok({ ok: true });
+      }
       case "waAlertTest": {
         const r = await alertStaff({ title: "🔔 Test alert from HomeServ", body: "WhatsApp booking alerts are working.", url: "/admin" });
         return ok({ ok: true, ...r });

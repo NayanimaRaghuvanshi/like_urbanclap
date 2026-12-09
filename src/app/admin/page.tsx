@@ -3,7 +3,7 @@ import { bookingView } from "@/lib/bookings";
 import { CATEGORIES } from "@/lib/catalog";
 import { db, storageMode, syncDb } from "@/lib/db";
 import { headers } from "next/headers";
-import { isAdmin } from "@/lib/session";
+import { adminPasswordSource, isAdmin } from "@/lib/session";
 import { allSlots, bookableDates, istDate, slotGroup } from "@/lib/slots";
 import { AdminDashboard, AdminLogin } from "./AdminDashboard";
 
@@ -40,7 +40,8 @@ export default async function AdminPage() {
       bookings={bookings}
       providers={d.providers}
       services={d.services}
-      settings={{ ...d.settings, waAlerts: undefined }}
+      settings={{ ...d.settings, waAlerts: undefined, adminPass: undefined }}
+      passwordSource={adminPasswordSource()}
       reviews={d.reviews}
       promos={d.promos}
       waitlist={d.waitlist}
