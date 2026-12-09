@@ -115,8 +115,54 @@ function Stat({ label, value }: { label: string; value: string }) {
   return <div className="card p-4"><p className="text-xs text-ink-muted">{label}</p><p className="font-display text-xl font-bold">{value}</p></div>;
 }
 
-function JobCard({ j, act }: { j: Job; act: (id: string, a: string, otp?: string) => void }) {
+/** Guided job flow: on the way → ask START code at the door → ask END code when done. */
+function JobSteps({ j, act }: { j: Job; act: (id: string, a: string, otp?: string) => void }) {
   const [otp, setOtp] = useState("");
+  const stage = j.status === "assigned" ? 1 : j.status === "on_way" ? 2 : 3;
+  const steps = ["Leave for the job", "At the customer's home", "Work finished"];
+  return (
+    <div className="mt-4 rounded-2xl border border-slate-200 p-4">
+      <ol className="mb-4 flex gap-2 text-xs">
+        {steps.map((s, i) => (
+          <li key={s} className={`flex-1 rounded-lg px-2 py-1.5 text-center font-semibold ${i + 1 < stage ? "bg-success-50 text-emerald-700" : i + 1 === stage ? "bg-primary text-white" : "bg-slate-100 text-ink-muted"}`}>
+            {i + 1 < stage ? "✓ " : `${i + 1}. `}{s}
+          </li>
+        ))}
+      </ol>
+      {stage === 1 && (
+        <>
+          <p className="text-sm">When you set off, tap the button below. The customer is told you're coming{" "}and gets their <b>START code</b>.</p>
+          <button className="btn-primary mt-3 w-full sm:w-auto" onClick={() => act(j.id, "on_way")}>🚗 I'm on the way</button>
+        </>
+      )}
+      {stage > 1 && (
+        <form onSubmit={(e) => { e.preventDefault(); act(j.id, stage === 2 ? "start" : "complete", otp); setOtp(""); }}>
+          <p className="text-sm">
+            {stage === 2 ? (
+              <>🏠 When you reach the customer, <b>ask them for the 4-digit START code</b> (on their booking page or SMS) and enter it to begin work.</>
+            ) : (
+              <>✅ When the work is done and the customer is happy, <b>ask them for the 4-digit END code</b> and enter it to finish the job.</>
+            )}
+          </p>
+          <div className="mt-3 flex gap-2">
+            <input
+              className="input w-36 text-center text-xl font-bold tracking-[0.4em]"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              placeholder="····"
+              value={otp}
+              onChange={(e) => setOtp(e.target.value.replace(/\D/g, "").slice(0, 4))}
+              aria-label={stage === 2 ? "Customer's start code" : "Customer's end code"}
+            />
+            <button className={stage === 2 ? "btn-amber" : "btn-primary"} disabled={otp.length !== 4}>{stage === 2 ? "▶ Start service" : "🏁 End service"}</button>
+          </div>
+        </form>
+      )}
+    </div>
+  );
+}
+
+function JobCard({ j, act }: { j: Job; act: (id: string, a: string, otp?: string) => void }) {
   const tone = j.status === "completed" ? "green" : j.status === "cancelled" ? "red" : j.status === "started" ? "amber" : "blue";
   return (
     <article className="card p-5">
@@ -139,16 +185,10 @@ function JobCard({ j, act }: { j: Job; act: (id: string, a: string, otp?: string
           {j.photos.map((p, i) => <a key={i} href={p} target="_blank" rel="noopener noreferrer"><img src={p} alt="Customer upload" className="h-16 w-16 rounded-lg object-cover" /></a>)}
         </div>
       )}
-      <div className="mt-4 flex flex-wrap items-center gap-2">
-        {j.status === "assigned" && <button className="btn-primary btn-sm" onClick={() => act(j.id, "on_way")}>🚗 I'm on the way</button>}
-        {(j.status === "on_way" || j.status === "assigned" || j.status === "started") && (
-          <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); act(j.id, j.status === "started" ? "complete" : "start", otp); setOtp(""); }}>
-            <input className="input w-28 min-h-[36px] py-1.5 tracking-[0.3em]" inputMode="numeric" placeholder={j.status === "started" ? "End OTP" : "Start OTP"} value={otp} onChange={(e) => setOtp(e.target.value.replace(/\D/g, "").slice(0, 4))} aria-label="Customer OTP" />
-            <button className="btn-amber btn-sm" disabled={otp.length !== 4}>{j.status === "started" ? "Complete job" : "Start job"}</button>
-          </form>
-        )}
-        {j.status === "completed" && j.paymentStatus !== "paid" && <button className="btn-primary btn-sm" onClick={() => act(j.id, "mark_paid")}>💰 Mark {inr(j.quote.total)} collected</button>}
-      </div>
+      {!["completed", "cancelled"].includes(j.status) && <JobSteps j={j} act={act} />}
+      {j.status === "completed" && j.paymentStatus !== "paid" && (
+        <div className="mt-4"><button className="btn-primary" onClick={() => act(j.id, "mark_paid")}>💰 Mark {inr(j.quote.total)} collected</button></div>
+      )}
     </article>
   );
 }

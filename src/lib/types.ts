@@ -142,6 +142,8 @@ export interface Booking {
   rescheduleCount: number;
   /** false when booked without OTP (no SMS provider configured) */
   phoneVerified?: boolean;
+  /** Wrong OTP attempts by the professional at the current stage (locks after 5). */
+  otpFails?: number;
   createdAt: string;
 }
 

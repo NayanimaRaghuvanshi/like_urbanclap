@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { body, fail, handle, normalizePhone, ok } from "@/lib/api";
 import { advanceBooking, assignProvider, cancelBooking } from "@/lib/bookings";
+import { smsNextCode } from "@/lib/jobCodes";
 import { mutate, resetDb } from "@/lib/db";
 import { isAdmin } from "@/lib/session";
 import { SUPPORT_PHONE } from "@/lib/config";
@@ -71,6 +72,7 @@ export const POST = (req: Request) =>
         break;
       case "advance":
         advanceBooking(o.bookingId, o.action, { otp: o.otp, admin: true });
+        await smsNextCode(o.bookingId, o.action);
         break;
       case "upsertService":
         mutate((d) => {

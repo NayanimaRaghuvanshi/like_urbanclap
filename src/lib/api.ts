@@ -14,6 +14,7 @@ export async function handle(fn: () => Promise<Response> | Response): Promise<Re
     await flush();
     return res;
   } catch (e) {
+    if (e instanceof BookingError) await flush().catch(() => {}); // keep side effects such as wrong-OTP counters
     if (e instanceof ZodError) return fail(e.issues[0]?.message || "Invalid input", 422);
     if (e instanceof BookingError) return fail(e.message, e.status);
     console.error(e);

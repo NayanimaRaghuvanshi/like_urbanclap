@@ -1,7 +1,7 @@
 import "server-only";
 import { categoryBySlug } from "./catalog";
 import { FREE_CANCEL_BEFORE_MIN, LATE_CANCEL_FEE } from "./config";
-import { db, mutate, otp4, savePhoto } from "./db";
+import { db, mutate, otp4, persist, savePhoto } from "./db";
 import { slotLabel, dateLabel, inr } from "./format";
 import { checkServiceable } from "./geo";
 import { notify } from "./notify";
@@ -203,8 +203,32 @@ export function assignProvider(id: string, providerId: string) {
   });
 }
 
+const MAX_OTP_FAILS = 5;
+
+/** Validate the customer's code. Admin may override by sending no code. Locks after 5 wrong tries. */
+function checkOtp(b: Booking, given: string | undefined, expected: string, stage: "start" | "end", admin: boolean) {
+  if (admin && given === undefined) return;
+  if ((b.otpFails ?? 0) >= MAX_OTP_FAILS) throw new BookingError("Too many wrong codes. Please call HomeServ support to continue this job.", 429);
+  if (given !== expected) {
+    b.otpFails = (b.otpFails ?? 0) + 1;
+    const left = MAX_OTP_FAILS - b.otpFails;
+    // persist the failed attempt even though we throw
+    throw new BookingError(left > 0 ? `Wrong ${stage} code — ask the customer to check their booking page or SMS. ${left} tries left.` : "Too many wrong codes. Please call HomeServ support to continue this job.");
+  }
+  b.otpFails = 0;
+}
+
 /** Provider-driven transitions. OTPs are required to start and to complete. */
 export function advanceBooking(id: string, action: "on_way" | "start" | "complete" | "mark_paid", opts: { otp?: string; providerId?: string; admin?: boolean } = {}) {
+  try {
+    return advanceInner(id, action, opts);
+  } catch (e) {
+    persist(); // keep the wrong-code counter
+    throw e;
+  }
+}
+
+function advanceInner(id: string, action: "on_way" | "start" | "complete" | "mark_paid", opts: { otp?: string; providerId?: string; admin?: boolean }) {
   return mutate((d) => {
     const b = d.bookings.find((x) => x.id === id);
     if (!b) throw new BookingError("Booking not found", 404);
@@ -217,15 +241,15 @@ export function advanceBooking(id: string, action: "on_way" | "start" | "complet
         notify([{ to: b.customerPhone, channel: "whatsapp", audience: "customer", bookingId: id, message: `🚗 ${p?.name ?? "Your pro"} is on the way for ${id}. Keep your start OTP ready.` }]);
         break;
       case "start":
-        if (b.status !== "on_way" && b.status !== "assigned") throw new BookingError("Job can't be started now");
-        if (opts.otp !== b.startOtp) throw new BookingError("Incorrect start OTP");
-        pushStatus(b, "started", "Start OTP verified");
+        if (b.status !== "on_way" && !(opts.admin && b.status === "assigned")) throw new BookingError(b.status === "assigned" ? "Tap “I'm on the way” first — that sends the customer their start code" : "Job can't be started now");
+        checkOtp(b, opts.otp, b.startOtp, "start", !!opts.admin);
+        pushStatus(b, "started", opts.admin && opts.otp === undefined ? "Started by admin (override)" : "Start OTP verified");
         notify([{ to: b.customerPhone, channel: "whatsapp", audience: "customer", bookingId: id, message: `🔨 Job ${id} started. Share the end OTP only once you're satisfied.` }]);
         break;
       case "complete":
         if (b.status !== "started") throw new BookingError("Job hasn't started");
-        if (opts.otp !== b.endOtp) throw new BookingError("Incorrect end OTP");
-        pushStatus(b, "completed", "End OTP verified");
+        checkOtp(b, opts.otp, b.endOtp, "end", !!opts.admin);
+        pushStatus(b, "completed", opts.admin && opts.otp === undefined ? "Completed by admin (override)" : "End OTP verified");
         if (p) p.totalJobs++;
         notify([
           { to: b.customerPhone, channel: "whatsapp", audience: "customer", bookingId: id, message: `🎉 Job ${id} completed. ${b.paymentStatus === "paid" ? "Already paid online." : `Pay ${inr(b.quote.total)} via UPI link.`} Please rate your experience.` },

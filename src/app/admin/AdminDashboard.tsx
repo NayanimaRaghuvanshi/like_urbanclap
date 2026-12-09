@@ -197,8 +197,8 @@ function ManageBooking({ b, providers, run }: { b: AdminBooking; providers: Prov
       )}
       <div className="flex flex-wrap gap-2">
         {b.status === "assigned" && <button className="btn-outline btn-sm" onClick={() => run({ op: "advance", bookingId: b.id, action: "on_way" })}>Mark on the way</button>}
-        {["assigned", "on_way"].includes(b.status) && <button className="btn-outline btn-sm" onClick={() => run({ op: "advance", bookingId: b.id, action: "start", otp: b.startOtp })}>Start (with OTP)</button>}
-        {b.status === "started" && <button className="btn-outline btn-sm" onClick={() => run({ op: "advance", bookingId: b.id, action: "complete", otp: b.endOtp })}>Complete (with OTP)</button>}
+        {["assigned", "on_way"].includes(b.status) && <button className="btn-outline btn-sm" onClick={() => confirm("Start this job WITHOUT the customer's start code? Use only if the customer can't find their code.") && run({ op: "advance", bookingId: b.id, action: "start" })}>Start job (admin override)</button>}
+        {b.status === "started" && <button className="btn-outline btn-sm" onClick={() => confirm("Mark this job complete WITHOUT the customer's end code? Use only if you've confirmed with the customer.") && run({ op: "advance", bookingId: b.id, action: "complete" })}>Complete job (admin override)</button>}
         {b.status === "completed" && b.paymentStatus !== "paid" && <button className="btn-outline btn-sm" onClick={() => run({ op: "advance", bookingId: b.id, action: "mark_paid" })}>Mark paid</button>}
         {["confirmed", "assigned", "on_way"].includes(b.status) && <button className="btn-outline btn-sm text-danger" onClick={() => confirm("Cancel this booking?") && run({ op: "cancel", bookingId: b.id }, "Cancelled")}>Cancel booking</button>}
         <a className="btn-outline btn-sm" href={`/track/${b.id}`} target="_blank">Customer view ↗</a>

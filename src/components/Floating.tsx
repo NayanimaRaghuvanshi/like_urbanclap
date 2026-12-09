@@ -1,7 +1,11 @@
 "use client";
+import { usePathname } from "next/navigation";
 import { WHATSAPP_NUMBER } from "@/lib/config";
 
 export function WhatsAppFab() {
+  const path = usePathname();
+  // Staff screens have their own action buttons at the bottom; keep them uncovered.
+  if (path?.startsWith("/pro") || path?.startsWith("/admin")) return null;
   return (
     <a
       href={`https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent("Hi HomeServ, I'd like to book a service.")}`}
