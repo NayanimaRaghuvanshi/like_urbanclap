@@ -1,0 +1,12 @@
+{
+  "name": "HomeServ Admin",
+  "short_name": "HS Admin",
+  "description": "Bookings and alerts for the HomeServ team",
+  "id": "/admin",
+  "start_url": "/admin",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#F8FAFC",
+  "theme_color": "#2563EB",
+  "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}

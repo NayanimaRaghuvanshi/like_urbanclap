@@ -1,6 +1,6 @@
 "use client";
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { api, useToast } from "@/components/store";
 import { Badge, Sheet, Stars } from "@/components/ui";
 import type { BookingView } from "@/lib/bookings";
@@ -24,6 +24,7 @@ interface Props {
   customers: (Customer & { bookings: number; spent: number })[];
   dates: string[];
   slots: number[];
+  pushDevices: number;
   whatsapp: { token: boolean; phoneId: boolean; verify: boolean; secret: boolean; storage: boolean; webhookUrl: string; lastInbound: string | null };
   analytics: { total: number; active: number; completed: number; cancelled: number; revenue: number; pendingPay: number; avgRating: number | null; newReviews: number; byCategory: Bar[]; popular: Bar[]; localities: Bar[]; heat: number[][]; days: string[]; groups: string[] };
 }
@@ -72,6 +73,7 @@ export function AdminDashboard(p: Props) {
           <button className="btn-outline btn-sm" onClick={async () => { await api("/api/admin/login", { method: "DELETE" }); router.refresh(); }}>Log out</button>
         </div>
       </div>
+      <AlertsCard devices={p.pushDevices} />
       <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
         <Stat label="Active bookings" value={p.analytics.active} />
         <Stat label="Completed" value={p.analytics.completed} />
@@ -121,6 +123,17 @@ function BookingsTab({ bookings, providers, today, run }: Props & { run: Run }) 
   const [filter, setFilter] = useState<"active" | "today" | "unassigned" | "all">("active");
   const [q, setQ] = useState("");
   const [open, setOpen] = useState<AdminBooking | null>(null);
+  // Tapping a booking alert opens /admin?booking=ID — jump straight to it.
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get("booking");
+    const hit = id && bookings.find((b) => b.id === id);
+    if (hit) {
+      setFilter("all");
+      setOpen(hit);
+      window.history.replaceState(null, "", "/admin");
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const list = bookings
     .filter((b) => (filter === "all" ? true : filter === "today" ? b.date === today : filter === "unassigned" ? !b.providerId && b.status !== "cancelled" : !["completed", "cancelled"].includes(b.status)))
     .filter((b) => !q || [b.id, b.customerName, b.customerPhone, b.address.locality].join(" ").toLowerCase().includes(q.toLowerCase()));
@@ -453,6 +466,102 @@ function InboxTab({ waitlist, contacts, notifications }: Props) {
       <section><h2 className="mb-2 font-semibold">Waitlist — {waitlist.length}</h2><Table head={["When", "Phone", "Email", "Area"]} empty="No waitlist sign-ups." rows={waitlist.slice().reverse().map((w) => [relTime(w.at), w.phone ?? "—", w.email ?? "—", w.locality ?? "—"])} /></section>
       <section><h2 className="mb-2 font-semibold">Contact messages — {contacts.length}</h2><Table head={["When", "Name", "Phone", "Message"]} empty="No messages." rows={contacts.map((c) => [relTime(c.at), c.name, c.phone, c.message])} /></section>
       <section><h2 className="mb-2 font-semibold">Notification log (SMS / WhatsApp / Email)</h2><Table head={["When", "Channel", "To", "Booking", "Message"]} empty="Nothing sent yet." rows={notifications.map((n) => [relTime(n.at), n.channel, `${n.audience}: ${n.to}`, n.bookingId ?? "—", n.message])} /></section>
+    </div>
+  );
+}
+
+function urlB64ToUint8Array(b64: string) {
+  const pad = "=".repeat((4 - (b64.length % 4)) % 4);
+  const raw = atob((b64 + pad).replace(/-/g, "+").replace(/_/g, "/"));
+  return Uint8Array.from(raw, (c) => c.charCodeAt(0));
+}
+
+/** Turn on push notifications for new bookings on this phone/computer. */
+function AlertsCard({ devices }: { devices: number }) {
+  const router = useRouter();
+  const toast = useToast();
+  const [state, setState] = useState<"checking" | "unsupported" | "ios-install" | "blocked" | "off" | "on">("checking");
+  const [endpoint, setEndpoint] = useState<string>();
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    (async () => {
+      const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
+      const standalone = window.matchMedia("(display-mode: standalone)").matches || (navigator as unknown as { standalone?: boolean }).standalone === true;
+      if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) return setState(ios && !standalone ? "ios-install" : "unsupported");
+      if (Notification.permission === "denied") return setState("blocked");
+      const reg = await navigator.serviceWorker.register("/sw.js");
+      const sub = await reg.pushManager.getSubscription();
+      setEndpoint(sub?.endpoint);
+      setState(sub ? "on" : "off");
+    })().catch(() => setState("unsupported"));
+  }, []);
+
+  async function enable() {
+    setBusy(true);
+    try {
+      const perm = await Notification.requestPermission();
+      if (perm !== "granted") {
+        setState(perm === "denied" ? "blocked" : "off");
+        return;
+      }
+      const { publicKey } = await api<{ publicKey: string }>("/api/admin/push");
+      const reg = await navigator.serviceWorker.register("/sw.js");
+      await navigator.serviceWorker.ready;
+      const sub = (await reg.pushManager.getSubscription()) ?? (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlB64ToUint8Array(publicKey) }));
+      const json = sub.toJSON() as { endpoint: string; keys: { p256dh: string; auth: string } };
+      const label = /android/i.test(navigator.userAgent) ? "Android phone" : /iphone|ipad/i.test(navigator.userAgent) ? "iPhone" : "Computer";
+      const r = await api<{ sent: number }>("/api/admin/push", { json: { op: "subscribe", subscription: { endpoint: json.endpoint, keys: json.keys }, label } });
+      setEndpoint(json.endpoint);
+      setState("on");
+      toast(r.sent ? "Alerts on — you should see a test notification now" : "Alerts on", "ok");
+      router.refresh();
+    } catch (e) {
+      toast((e as Error).message || "Couldn't turn on alerts", "err");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function disable() {
+    setBusy(true);
+    try {
+      const reg = await navigator.serviceWorker.getRegistration("/sw.js");
+      const sub = await reg?.pushManager.getSubscription();
+      await sub?.unsubscribe();
+      await api("/api/admin/push", { json: { op: "unsubscribe", endpoint: endpoint ?? sub?.endpoint } });
+      setState("off");
+      router.refresh();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const tone = state === "on" ? "border-success/40 bg-success-50" : "border-secondary/40 bg-secondary-50";
+  return (
+    <div className={`mt-4 flex flex-wrap items-center gap-3 rounded-2xl border p-4 text-sm ${tone}`}>
+      <span className="text-2xl">{state === "on" ? "🔔" : "🔕"}</span>
+      <div className="min-w-[200px] flex-1">
+        <p className="font-semibold">
+          {state === "on" ? "Booking alerts are ON for this device" : "Get a notification for every new booking"}
+        </p>
+        <p className="text-ink-muted">
+          {state === "checking" && "Checking this device…"}
+          {state === "on" && "New bookings, cancellations and reschedules will pop up here, even when this page is closed."}
+          {state === "off" && "Turn on alerts on each phone or computer that should be notified."}
+          {state === "blocked" && "Notifications are blocked for this site. Allow them in your browser's site settings (🔒 icon next to the address), then reload."}
+          {state === "ios-install" && "On iPhone: tap Share ⬆️ → “Add to Home Screen”, open HS Admin from your home screen, log in, then tap Turn on alerts."}
+          {state === "unsupported" && "This browser can't show notifications. Use Chrome on Android or a computer."}
+          {devices > 0 && ` · ${devices} device${devices > 1 ? "s" : ""} receiving alerts`}
+        </p>
+      </div>
+      {state === "off" && <button className="btn-primary" disabled={busy} onClick={enable}>{busy ? "Turning on…" : "🔔 Turn on alerts"}</button>}
+      {state === "on" && (
+        <div className="flex gap-2">
+          <button className="btn-outline btn-sm" disabled={busy} onClick={async () => { const r = await api<{ sent: number }>("/api/admin/push", { json: { op: "test", endpoint } }); toast(r.sent ? "Test sent" : "Couldn't reach this device — try turning alerts off and on", r.sent ? "ok" : "err"); }}>Send test</button>
+          <button className="btn-ghost btn-sm" disabled={busy} onClick={disable}>Turn off</button>
+        </div>
+      )}
     </div>
   );
 }

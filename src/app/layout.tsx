@@ -15,6 +15,7 @@ export const metadata: Metadata = {
   title: { default: `HomeServ — Plumber, Electrician, PVC Panels & Wall Design in ${BASE.cityName}`, template: "%s | HomeServ" },
   description: `HomeServ: book verified plumbers, electricians, carpenters, PVC panel installers, wall designers and furniture makers in ${BASE.cityName}. Fixed prices, same-day slots, open 9 AM – 12:30 AM.`,
   applicationName: "HomeServ",
+  manifest: "/site.webmanifest",
   keywords: ["HomeServ", "Home Serv", "home services", "plumber", "electrician", "PVC panels", "wall design", "carpenter", "furniture", BASE.cityName, "HSR Layout"],
   openGraph: { type: "website", siteName: "HomeServ", locale: "en_IN", url: "/" },
   twitter: { card: "summary_large_image" },

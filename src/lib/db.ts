@@ -17,6 +17,13 @@ import type { Booking, Customer, NotificationLog, Promo, Provider, Review, Servi
  * Request handlers call `await syncDb()` before reading and `await flush()` after writing (see lib/api.ts).
  * Production can swap this for PostgreSQL + PostGIS (db/schema.sql).
  */
+export interface PushSub {
+  endpoint: string;
+  keys: { p256dh: string; auth: string };
+  label: string;
+  createdAt: string;
+}
+
 export interface DB {
   version: number;
   services: Service[];
@@ -39,6 +46,10 @@ export interface DB {
   waSeen?: string[];
   /** WhatsApp bot: numbers that asked for a person → auto-replies paused until this time (ms) */
   waMuted?: Record<string, number>;
+  /** Owner/staff phones & browsers that receive booking alerts (Web Push) */
+  pushSubs?: PushSub[];
+  /** Web Push signing keys, generated once if not provided via env */
+  vapid?: { publicKey: string; privateKey: string };
   /** Data migrations already applied */
   migrated?: number;
 }

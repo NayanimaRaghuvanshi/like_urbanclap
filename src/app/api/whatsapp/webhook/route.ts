@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { SUPPORT_PHONE } from "@/lib/config";
 import { db, flush, mutate, syncDb } from "@/lib/db";
 import { notify } from "@/lib/notify";
+import { alertStaff } from "@/lib/push";
 import { parseWebhook, sendWhatsAppText, validSignature, waConfigured } from "@/lib/whatsapp";
 import { botReply } from "@/lib/whatsappBot";
 
@@ -57,6 +58,7 @@ export async function POST(req: Request) {
       if (reply.handoff) {
         mutate((x) => void ((x.waMuted ??= {})[phone] = Date.now() + HANDOFF_PAUSE_MS));
         notify([{ to: "HomeServ team", channel: "whatsapp", audience: "provider", message: `🙋 ${m.name ?? phone} (${phone}) wants to talk to a person on WhatsApp` }]);
+        await alertStaff({ title: "🙋 Customer wants to talk on WhatsApp", body: `${m.name ?? phone} (${phone}) asked for a person. Reply on WhatsApp.`, url: "/admin", tag: "wa-" + phone });
       }
     }
     await flush();

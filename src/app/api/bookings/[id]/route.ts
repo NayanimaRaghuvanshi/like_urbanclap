@@ -2,6 +2,8 @@ import { z } from "zod";
 import { body, fail, handle, ok } from "@/lib/api";
 import { addReview, bookingView, cancelBooking, getBooking, rescheduleBooking } from "@/lib/bookings";
 import { currentPhone, deviceBookings, isAdmin } from "@/lib/session";
+import { alertStaff } from "@/lib/push";
+import { dateLabel, slotLabel } from "@/lib/format";
 
 export const dynamic = "force-dynamic";
 type Ctx = { params: { id: string } };
@@ -32,8 +34,14 @@ export const POST = (req: Request, { params }: Ctx) =>
     const r = owned(params.id);
     if (r.error) return r.error;
     const a = await body(req, Action);
-    if (a.action === "cancel") cancelBooking(params.id, "customer");
-    if (a.action === "reschedule") rescheduleBooking(params.id, a.date, a.slot);
+    if (a.action === "cancel") {
+      cancelBooking(params.id, "customer");
+      await alertStaff({ title: `❌ Booking cancelled · ${params.id}`, body: `${r.b.customerName} cancelled ${dateLabel(r.b.date, { day: "numeric", month: "short" })}, ${slotLabel(r.b.slot)}`, url: `/admin?booking=${encodeURIComponent(params.id)}`, tag: params.id });
+    }
+    if (a.action === "reschedule") {
+      rescheduleBooking(params.id, a.date, a.slot);
+      await alertStaff({ title: `🔁 Booking rescheduled · ${params.id}`, body: `${r.b.customerName} moved to ${dateLabel(a.date, { weekday: "short", day: "numeric", month: "short" })}, ${slotLabel(a.slot)}`, url: `/admin?booking=${encodeURIComponent(params.id)}`, tag: params.id });
+    }
     if (a.action === "review") addReview(params.id, r.b.customerPhone, a.rating, a.text);
     return ok({ booking: bookingView(getBooking(params.id)!, "customer") });
   });

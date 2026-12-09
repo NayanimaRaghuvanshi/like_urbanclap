@@ -8,7 +8,7 @@ import { allSlots, bookableDates, istDate, slotGroup } from "@/lib/slots";
 import { AdminDashboard, AdminLogin } from "./AdminDashboard";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Admin", robots: { index: false } };
+export const metadata: Metadata = { title: "Admin", robots: { index: false }, manifest: "/admin.webmanifest", appleWebApp: { capable: true, title: "HS Admin", statusBarStyle: "default" } };
 
 export default async function AdminPage() {
   await syncDb();
@@ -49,6 +49,7 @@ export default async function AdminPage() {
       customers={d.customers.map((c) => ({ ...c, bookings: d.bookings.filter((b) => b.customerPhone === c.phone).length, spent: d.bookings.filter((b) => b.customerPhone === c.phone && b.paymentStatus === "paid").reduce((s, b) => s + b.quote.total, 0) }))}
       dates={bookableDates()}
       slots={allSlots()}
+      pushDevices={(d.pushSubs ?? []).length}
       whatsapp={{
         token: !!process.env.WHATSAPP_ACCESS_TOKEN,
         phoneId: !!process.env.WHATSAPP_PHONE_NUMBER_ID,

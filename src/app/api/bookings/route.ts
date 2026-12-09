@@ -5,6 +5,9 @@ import { db, mutate } from "@/lib/db";
 import { consumeOrder, verifyPayment } from "@/lib/payments";
 import { addDeviceBooking, currentPhone, deviceBookings } from "@/lib/session";
 import { otpMode } from "@/lib/sms";
+import { alertStaff } from "@/lib/push";
+import { dateLabel, inr, slotLabel } from "@/lib/format";
+import { categoryBySlug } from "@/lib/catalog";
 import { normalizePhone } from "@/lib/api";
 
 export const dynamic = "force-dynamic";
@@ -56,6 +59,12 @@ export const POST = (req: Request) =>
     if (b.payment) consumeOrder(b.payment.orderId, booking.id);
     if (!verified) mutate((d) => void (d.bookings.find((x) => x.id === booking.id)!.phoneVerified = false));
     addDeviceBooking(booking.id);
+    await alertStaff({
+      title: `🆕 New booking · ${categoryBySlug(booking.category)?.shortName ?? booking.category} · ${inr(booking.quote.total)}`,
+      body: `${booking.customerName} · ${dateLabel(booking.date, { weekday: "short", day: "numeric", month: "short" })}, ${slotLabel(booking.slot)}\n${booking.items.map((i) => i.name).join(", ")}\n📍 ${booking.address.locality}${booking.providerId ? "" : " · needs a professional"}`,
+      url: `/admin?booking=${encodeURIComponent(booking.id)}`,
+      tag: booking.id,
+    });
     return ok({ booking: bookingView(booking, "customer") }, 201);
   });
 
