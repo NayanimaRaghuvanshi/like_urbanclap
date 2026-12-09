@@ -31,6 +31,8 @@ export default function MapPicker({ value, onChange }: { value?: { lat: number; 
     });
     map.current = m;
     return () => {
+      m.stop();
+      m.off();
       m.remove();
       map.current = undefined;
     };
@@ -44,8 +46,8 @@ export default function MapPicker({ value, onChange }: { value?: { lat: number; 
       marker.current.setLatLng([value.lat, value.lng]);
       // Big jumps (search result / GPS): zoom in close so the customer can fine-tune the pin.
       const far = Math.abs(cur.lat - value.lat) > 0.002 || Math.abs(cur.lng - value.lng) > 0.002;
-      if (far) map.current.setView([value.lat, value.lng], Math.max(map.current.getZoom(), 17));
-      else map.current.panTo([value.lat, value.lng]);
+      if (far) map.current.setView([value.lat, value.lng], Math.max(map.current.getZoom(), 17), { animate: false });
+      else map.current.panTo([value.lat, value.lng], { animate: false });
     }
   }, [value]);
 

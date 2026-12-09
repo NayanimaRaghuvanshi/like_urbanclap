@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { categoryBySlug } from "@/lib/catalog";
 import { durationLabel, inr } from "@/lib/format";
 import type { Service } from "@/lib/types";
@@ -46,7 +46,7 @@ export function ServiceCard({ s, onDetails, onAdd }: { s: Service; onDetails: ()
   const { cart, setQty } = useStore();
   const inCart = cart.find((c) => c.serviceId === s.id);
   return (
-    <article className={`card p-5 ${s.isPackage ? "border-2 border-secondary/70 bg-secondary-50/30" : ""} ${s.isConsultation ? "border-accent/40" : ""}`}>
+    <article id={`svc-${s.id}`} className={`card scroll-mt-24 p-5 ${s.isPackage ? "border-2 border-secondary/70 bg-secondary-50/30" : ""} ${s.isConsultation ? "border-accent/40" : ""}`}>
       <div className="flex flex-wrap items-start justify-between gap-2">
         <h3 className="font-semibold">{s.isPackage ? "📦 " : ""}{s.name}</h3>
         {s.isPackage && s.mrp && <span className="rounded-full bg-secondary px-2 py-0.5 text-xs font-bold text-ink">SAVE {inr(s.mrp - s.price)}</span>}
@@ -92,6 +92,15 @@ export function CategoryServices({ services, subcategories }: { services: Servic
   const [details, setDetails] = useState<Service | null>(null);
   const [more, setMore] = useState(false);
   const { addService, dialog } = useAddToCart();
+  // Arriving from search (?service=ID): show that service's details and scroll to it.
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get("service");
+    const hit = id && services.find((x) => x.id === id);
+    if (!hit) return;
+    setDetails(hit);
+    setTimeout(() => document.getElementById(`svc-${hit.id}`)?.scrollIntoView({ block: "center" }), 50);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const subsWithServices = subcategories.filter((x) => services.some((s) => s.sub === x));
   const visibleSubs = more ? subsWithServices : subsWithServices.slice(0, 8);
   const list = services.filter((s) => !sub || s.sub === sub);

@@ -11,10 +11,10 @@ import { CATEGORIES, LOCALITIES } from "@/lib/catalog";
 import { AREA_LIMITED, AUTO_DISCOUNT, SUPPORT_PHONE, VISITING_CHARGE, VISITING_WAIVER_MIN } from "@/lib/config";
 import { dateLabel, durationLabel, inr, slotLabel } from "@/lib/format";
 import { checkServiceable } from "@/lib/geo";
-import { compressImage } from "@/lib/image";
 import type { Address, Quote } from "@/lib/types";
 import { WaitlistForm } from "@/components/LocationChecker";
 import { LocationSearch } from "@/components/LocationSearch";
+import { PhotoPicker } from "@/components/PhotoPicker";
 import { reversePlace, type Place } from "@/lib/geocode";
 
 const MapPicker = dynamic(() => import("@/components/MapPicker"), { ssr: false, loading: () => <div className="skeleton h-72 w-full rounded-2xl" /> });
@@ -342,39 +342,8 @@ export function BookingFlow() {
               <span className="mt-1 block text-right text-xs text-ink-muted">{d.notes.length}/250</span>
             </label>
             <div>
-              <p className="label">📷 Upload Photos (optional, up to 3)</p>
-              <div className="flex flex-wrap gap-3">
-                {photos.map((p, i) => (
-                  <div key={i} className="relative h-20 w-20 overflow-hidden rounded-xl ring-1 ring-slate-200">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={p} alt={`Upload ${i + 1}`} className="h-full w-full object-cover" />
-                    <button className="absolute right-1 top-1 flex h-6 w-6 items-center justify-center rounded-full bg-black/60 text-xs text-white" onClick={() => setPhotos(photos.filter((_, j) => j !== i))} aria-label="Remove photo">✕</button>
-                  </div>
-                ))}
-                {photos.length < 3 && (
-                  <label className="flex h-20 w-20 cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-slate-300 text-xs text-ink-muted hover:border-primary">
-                    <span className="text-xl">+</span>Add
-                    <input
-                      type="file"
-                      accept="image/*"
-                      multiple
-                      className="sr-only"
-                      onChange={async (e) => {
-                        const files = Array.from(e.target.files ?? []).slice(0, 3 - photos.length);
-                        e.target.value = "";
-                        for (const f of files) {
-                          try {
-                            const url = await compressImage(f);
-                            setPhotos((p) => (p.length < 3 ? [...p, url] : p));
-                          } catch (x) {
-                            toast((x as Error).message, "err");
-                          }
-                        }
-                      }}
-                    />
-                  </label>
-                )}
-              </div>
+              <p className="label">📷 Add Photos (optional, up to 3)</p>
+              <PhotoPicker photos={photos} setPhotos={setPhotos} onError={(m) => toast(m, "err")} />
               <p className="mt-2 text-xs text-ink-muted">Helps our expert prepare better. Max 5 MB each.</p>
             </div>
           </div>

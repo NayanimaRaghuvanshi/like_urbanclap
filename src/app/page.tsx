@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { BeforeAfterSlider } from "@/components/BeforeAfter";
 import { GalleryGrid } from "@/components/GalleryGrid";
-import { LocationChecker } from "@/components/LocationChecker";
+import { ServiceSearch } from "@/components/ServiceSearch";
 import { ReviewCard } from "@/components/ReviewList";
 import { Histogram, Stars } from "@/components/ui";
 import { CATEGORIES, GALLERY } from "@/lib/catalog";
@@ -71,7 +71,7 @@ export default async function Home() {
           <p className="mb-4 inline-flex rounded-full bg-white/10 px-3 py-1 text-xs font-semibold uppercase tracking-wider text-secondary ring-1 ring-white/20">HomeServ · Verified pros · Same-day service</p>
           <h1 className="max-w-2xl text-3xl font-bold leading-tight sm:text-5xl">🏠 Home Repairs & Design — At Your Doorstep</h1>
           <p className="mt-4 max-w-xl text-base text-slate-200 sm:text-lg">PVC Panels • Wall Design • Plumber • Electrician • Carpenter • Furniture — at your doorstep.</p>
-          <div className="mt-8"><LocationChecker /></div>
+          <div className="mt-8"><ServiceSearch services={services} dark /></div>
           <div className="mt-6 flex flex-wrap gap-3">
             <Link href="/services" className="btn-amber">Book a Service</Link>
             <a href={`tel:${SUPPORT_PHONE}`} className="btn border border-white/30 text-white hover:bg-white/10">☎ Call Now</a>

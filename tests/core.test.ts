@@ -129,3 +129,18 @@ test("place search results map to address fields", async () => {
   assert.equal(road.pin, undefined); // not a valid 6-digit PIN
   assert.equal(road.locality, "HSR Layout Sector 1");
 });
+
+test("service search understands everyday words", async () => {
+  const { searchServices } = await import("../src/lib/serviceSearch.ts");
+  const { SEED_SERVICES } = await import("../src/lib/catalog.ts");
+  const top = (q: string) => searchServices(q, SEED_SERVICES, 3).map((h) => h.service.id);
+  assert.equal(top("tap leaking")[0], "plb-tap");
+  assert.ok(top("tap leaking").includes("plb-leak"));
+  assert.equal(searchServices("fan", SEED_SERVICES).every((h) => /fan/i.test(h.service.name)), true);
+  assert.equal(searchServices("ceiling fan not working", SEED_SERVICES, 3)[0].service.category, "electrician");
+  assert.equal(searchServices("pvc panel", SEED_SERVICES, 3)[0].service.category, "pvc-panels");
+  assert.equal(searchServices("door lock", SEED_SERVICES, 3)[0].service.id, "car-lock");
+  assert.equal(searchServices("wardrobe", SEED_SERVICES, 3)[0].service.id, "fur-wardrobe");
+  assert.equal(searchServices("bijli", SEED_SERVICES, 3)[0].service.category, "electrician");
+  assert.equal(searchServices("x", SEED_SERVICES).length, 0);
+});
