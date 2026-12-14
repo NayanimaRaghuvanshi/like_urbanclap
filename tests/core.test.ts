@@ -144,3 +144,16 @@ test("service search understands everyday words", async () => {
   assert.equal(searchServices("bijli", SEED_SERVICES, 3)[0].service.category, "electrician");
   assert.equal(searchServices("x", SEED_SERVICES).length, 0);
 });
+
+test("full typed addresses are simplified for map search", async () => {
+  const { queryVariants, fromNominatim } = await import("../src/lib/geocode.ts");
+  const v = queryVariants("Flat 302, Sobha Silicon Oasis, Hosa Road, Bengaluru 560100");
+  assert.equal(v[0], "Flat 302, Sobha Silicon Oasis, Hosa Road, Bengaluru 560100");
+  assert.ok(v.includes("Sobha Silicon Oasis, Hosa Road, Bengaluru"));
+  assert.ok(v.includes("Sobha Silicon Oasis"));
+  assert.ok(v.includes("560100"));
+  assert.ok(queryVariants("#12, 5th Cross, HSR Layout").includes("5th Cross, HSR Layout"));
+  assert.deepEqual(queryVariants("Agara Lake"), ["Agara Lake"]);
+  const p = fromNominatim({ lat: "12.9752", lon: "77.6411", name: "100 Feet Road", display_name: "100 Feet Road, Indiranagar", category: "highway", address: { road: "100 Feet Road", suburb: "Indiranagar", city: "Bengaluru", postcode: "560038" } });
+  assert.deepEqual([p.label, p.locality, p.pin, p.building, p.lat], ["100 Feet Road", "Indiranagar", "560038", undefined, 12.9752]);
+});
