@@ -10,7 +10,7 @@ const GENERAL = [
   { q: "What are your working hours?", a: "9:00 AM to 12:30 AM, 7 days a week. Slots are 30 minutes apart; book at least 1 hour ahead and up to 7 days in advance." },
   { q: "How are professionals verified?", a: "Every professional completes Aadhaar KYC and a police background check before their first job." },
   { q: "What are the start and end OTPs?", a: "When your pro arrives, share the start OTP shown on your tracking page. Share the end OTP only once you're satisfied — this confirms the job is complete." },
-  { q: "Is there a visiting charge?", a: "A ₹49 visiting charge applies to repair orders below ₹499. It's waived on orders of ₹499 or more. Consultation visits have their own fee, adjustable against your order." },
+  { q: "Is there a visiting charge?", a: "Yes, it depends on distance: ₹149 within 3 km of our base in HSR Layout, then ₹10 for every extra km (maximum ₹499). You see the exact amount at checkout after entering your address. Consultation visits include the visit — only the extra-distance part is added." },
 ];
 
 export default function FaqsPage() {

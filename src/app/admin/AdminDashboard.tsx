@@ -7,7 +7,9 @@ import { Badge, Sheet, Stars } from "@/components/ui";
 import type { BookingView } from "@/lib/bookings";
 import { CATEGORIES, categoryBySlug } from "@/lib/catalog";
 import { dateLabel, inr, relTime, slotLabel, slotShort } from "@/lib/format";
-import type { CategorySlug, Customer, NotificationLog, Promo, Provider, Review, Service, Settings } from "@/lib/types";
+import { DEFAULT_VISIT } from "@/lib/config";
+import { visitCharge } from "@/lib/pricing";
+import type { CategorySlug, Customer, NotificationLog, Promo, Provider, Review, Service, Settings, VisitPricing } from "@/lib/types";
 
 type AdminBooking = BookingView & { customerPhone: string; notes: string; photos: string[] };
 type Bar = { label: string; value: number };
@@ -101,7 +103,12 @@ export function AdminDashboard(p: Props) {
       <div className="mt-5">
         {tab === "Bookings" && <BookingsTab {...p} run={run} />}
         {tab === "Providers" && <ProvidersTab providers={p.providers} run={run} />}
-        {tab === "Services" && <ServicesTab services={p.services} run={run} />}
+        {tab === "Services" && (
+          <>
+            <VisitPricingCard visit={p.settings.visit} run={run} />
+            <ServicesTab services={p.services} run={run} />
+          </>
+        )}
         {tab === "Slots" && <SlotsTab settings={p.settings} providers={p.providers} dates={p.dates} slots={p.slots} run={run} />}
         {tab === "Reviews" && <ReviewsTab reviews={p.reviews} run={run} />}
         {tab === "Promos" && <PromosTab promos={p.promos} run={run} />}
@@ -342,6 +349,27 @@ function ProvidersTab({ providers, run }: { providers: Provider[]; run: Run }) {
         )}
       </Sheet>
     </div>
+  );
+}
+
+function VisitPricingCard({ visit, run }: { visit?: VisitPricing; run: Run }) {
+  const v = { ...DEFAULT_VISIT, ...(visit ?? {}) };
+  const [f, setF] = useState({ base: String(v.base), freeKm: String(v.freeKm), perKm: String(v.perKm), max: String(v.max) });
+  const n = { base: Number(f.base) || 0, freeKm: Number(f.freeKm) || 0, perKm: Number(f.perKm) || 0, max: Number(f.max) || 0 };
+  const ex = (km: number) => visitCharge(km * 1000, n).charge;
+  return (
+    <section className="card mb-5 p-5">
+      <h2 className="font-semibold">🚗 Visiting charge (by distance)</h2>
+      <p className="mb-3 text-sm text-ink-muted">Added to every booking based on the customer&apos;s distance from your base. Consultation visits pay only the extra-km part.</p>
+      <form className="grid gap-3 sm:grid-cols-5" onSubmit={(e) => { e.preventDefault(); run({ op: "visitPricing", ...n }, "Visiting charge saved"); }}>
+        <In label="Base ₹" v={f.base} on={(x) => setF({ ...f, base: x.replace(/\D/g, "") })} />
+        <In label="Included km" v={f.freeKm} on={(x) => setF({ ...f, freeKm: x.replace(/[^\d.]/g, "") })} />
+        <In label="₹ per extra km" v={f.perKm} on={(x) => setF({ ...f, perKm: x.replace(/\D/g, "") })} />
+        <In label="Max ₹ (0 = none)" v={f.max} on={(x) => setF({ ...f, max: x.replace(/\D/g, "") })} />
+        <div className="flex items-end"><button className="btn-primary w-full">Save</button></div>
+      </form>
+      <p className="mt-3 text-xs text-ink-muted">Examples: 2 km → {inr(ex(2))} · 5 km → {inr(ex(5))} · 11 km → {inr(ex(11))} · 25 km → {inr(ex(25))} (before GST). Distance is measured in a straight line from your base.</p>
+    </section>
   );
 }
 

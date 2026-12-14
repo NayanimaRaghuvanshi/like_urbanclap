@@ -93,7 +93,12 @@ export interface BookingItem {
 export interface Quote {
   subtotal: number;
   visitingCharge: number;
+  /** Kept for older bookings; distance pricing never waives */
   visitingWaived: boolean;
+  /** Straight-line distance from our base used for the visiting charge (km, 1 decimal) */
+  distanceKm?: number;
+  /** True when the address isn't known yet and the visiting charge is the minimum */
+  visitEstimate?: boolean;
   discount: number;
   discountLabel?: string;
   taxable: number;
@@ -180,6 +185,14 @@ export interface Promo {
   active: boolean;
 }
 
+/** Visiting charge: `base` within `freeKm` of our base, then `perKm` for each extra km, capped at `max`. */
+export interface VisitPricing {
+  base: number;
+  freeKm: number;
+  perKm: number;
+  max: number;
+}
+
 export interface Settings {
   /** Max bookings per slot per category; 0/undefined = number of active providers */
   slotCapacity: Partial<Record<CategorySlug, number>>;
@@ -187,6 +200,8 @@ export interface Settings {
   blocked: string[];
   /** Owner/staff WhatsApp numbers that get booking alerts via CallMeBot */
   waAlerts?: { phone: string; apikey: string; addedAt: string }[];
+  /** Visiting-charge rules set from the admin dashboard (defaults in config.ts) */
+  visit?: VisitPricing;
   /** Admin password set from the dashboard: "scrypt$salt$hash" (ADMIN_PASSWORD env overrides) */
   adminPass?: string;
 }

@@ -35,8 +35,8 @@ export const MAX_OCCUPANCY_MIN = 240;
 export const DEFAULT_SLOT_CAPACITY = 2;
 
 export const GST_RATE = 0.18;
-export const VISITING_CHARGE = 49;
-export const VISITING_WAIVER_MIN = 499;
+/** Visiting charge defaults (editable in Admin → Services): ₹149 within 3 km, then ₹10 per extra km, max ₹499. */
+export const DEFAULT_VISIT = { base: 149, freeKm: 3, perKm: 10, max: 499 };
 export const AUTO_DISCOUNT = { minOrder: 500, percent: 10, maxOff: 200 };
 
 export const TZ = "Asia/Kolkata";

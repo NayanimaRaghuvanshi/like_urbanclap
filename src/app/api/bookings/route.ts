@@ -2,6 +2,7 @@ import { z } from "zod";
 import { body, fail, handle, ok } from "@/lib/api";
 import { bookingView, createBooking, quoteFor } from "@/lib/bookings";
 import { db, mutate } from "@/lib/db";
+import { checkServiceable } from "@/lib/geo";
 import { consumeOrder, verifyPayment } from "@/lib/payments";
 import { addDeviceBooking, currentPhone, deviceBookings } from "@/lib/session";
 import { otpMode } from "@/lib/sms";
@@ -52,7 +53,7 @@ export const POST = (req: Request) =>
     let paymentRef: string | undefined;
     if (b.paymentMethod === "online") {
       if (!b.payment) return fail("Payment not completed");
-      const { quote } = quoteFor(b.items, b.promoCode || undefined);
+      const { quote } = quoteFor(b.items, b.promoCode || undefined, checkServiceable(b.address).distanceM);
       paymentRef = verifyPayment(b.payment, quote.total);
     }
     // NOTE: if this throws after a real online payment (e.g. slot taken meanwhile), issue a refund via Razorpay.

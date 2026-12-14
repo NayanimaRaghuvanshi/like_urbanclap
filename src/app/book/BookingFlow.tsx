@@ -8,10 +8,10 @@ import { SlotPicker } from "@/components/SlotPicker";
 import { api, useStore, useToast } from "@/components/store";
 import { Sheet } from "@/components/ui";
 import { CATEGORIES, LOCALITIES } from "@/lib/catalog";
-import { AREA_LIMITED, AUTO_DISCOUNT, SUPPORT_PHONE, VISITING_CHARGE, VISITING_WAIVER_MIN } from "@/lib/config";
+import { AREA_LIMITED, AUTO_DISCOUNT, BASE, DEFAULT_VISIT, SUPPORT_PHONE } from "@/lib/config";
 import { dateLabel, durationLabel, inr, slotLabel } from "@/lib/format";
 import { checkServiceable } from "@/lib/geo";
-import type { Address, Quote } from "@/lib/types";
+import type { Address, Quote, VisitPricing } from "@/lib/types";
 import { WaitlistForm } from "@/components/LocationChecker";
 import { LocationSearch } from "@/components/LocationSearch";
 import { PhotoPicker } from "@/components/PhotoPicker";
@@ -48,6 +48,7 @@ export function BookingFlow() {
   const [d, setD] = useState<Draft>(emptyDraft);
   const [photos, setPhotos] = useState<string[]>([]);
   const [quote, setQuote] = useState<Quote>();
+  const [visit, setVisit] = useState<VisitPricing>(DEFAULT_VISIT);
   const [promoApplied, setPromoApplied] = useState<string | null>(null);
   const [terms, setTerms] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -87,8 +88,8 @@ export function BookingFlow() {
   useEffect(() => {
     if (!items.length) return setQuote(undefined);
     let live = true;
-    api<{ quote: Quote; promo: string | null }>("/api/quote", { json: { items, promoCode: promoApplied || undefined } })
-      .then((r) => live && setQuote(r.quote))
+    api<{ quote: Quote; promo: string | null; visit: VisitPricing }>("/api/quote", { json: { items, promoCode: promoApplied || undefined, lat: d.address.lat, lng: d.address.lng } })
+      .then((r) => live && (setQuote(r.quote), setVisit(r.visit)))
       .catch((e) => {
         if (!live) return;
         if (promoApplied) {
@@ -99,7 +100,7 @@ export function BookingFlow() {
     return () => {
       live = false;
     };
-  }, [items, promoApplied, toast]);
+  }, [items, promoApplied, toast, d.address.lat, d.address.lng]);
 
   const geo = d.address.lat !== undefined && d.address.lng !== undefined ? checkServiceable({ lat: d.address.lat, lng: d.address.lng }) : undefined;
   const addressOk = !!(geo?.serviceable && d.address.line1?.trim() && (d.address.building?.trim().length ?? 0) >= 2 && (d.address.locality?.trim().length ?? 0) >= 2 && /^\d{6}$/.test(d.address.pin ?? ""));
@@ -142,7 +143,7 @@ export function BookingFlow() {
     setBusy(true);
     try {
       if (d.payment === "online") {
-        const order = await api<{ orderId: string; amount: number; keyId?: string; mock: boolean }>("/api/payments/order", { json: { items, promoCode: promoApplied || undefined } });
+        const order = await api<{ orderId: string; amount: number; keyId?: string; mock: boolean }>("/api/payments/order", { json: { items, promoCode: promoApplied || undefined, lat: d.address.lat, lng: d.address.lng } });
         if (order.mock) {
           setMockPay({ orderId: order.orderId, amount: order.amount });
           return;
@@ -236,7 +237,7 @@ export function BookingFlow() {
             ))}
           </div>
           <p className="text-sm text-ink-muted">{cat?.icon} {cat?.shortName} · est. {durationLabel(duration)} · one professional handles your whole cart.</p>
-          <Offers subtotal={subtotal} consultation={cart.every((c) => c.isConsultation)} />
+          <Offers subtotal={subtotal} consultation={cart.every((c) => c.isConsultation)} visit={visit} />
           <PromoBox applied={promoApplied} value={d.promo} onChange={(v) => setD({ ...d, promo: v })} onApply={() => setPromoApplied(d.promo.trim().toUpperCase() || null)} onRemove={() => setPromoApplied(null)} />
           {quote && <QuoteBox q={quote} />}
         </div>
@@ -454,8 +455,8 @@ function Row({ icon, label, onEdit }: { icon: string; label: string; onEdit?: ()
 
 function QuoteBox({ q, bare }: { q: Quote; bare?: boolean }) {
   const rows: [string, string, string?][] = [["Subtotal", inr(q.subtotal)]];
-  if (q.visitingCharge) rows.push(["Visiting charge", inr(q.visitingCharge)]);
-  if (q.visitingWaived) rows.push(["Visiting charge", "FREE", "text-emerald-600"]);
+  if (q.visitingCharge || q.distanceKm !== undefined)
+    rows.push([q.visitEstimate ? "Visiting charge (from — depends on distance)" : `Visiting charge${q.distanceKm !== undefined ? ` (${q.distanceKm} km away)` : ""}`, inr(q.visitingCharge)]);
   if (q.discount) rows.push([q.discountLabel ?? "Discount", "−" + inr(q.discount), "text-emerald-600"]);
   rows.push(["GST (18%)", inr(q.gst)]);
   return (
@@ -468,14 +469,13 @@ function QuoteBox({ q, bare }: { q: Quote; bare?: boolean }) {
   );
 }
 
-function Offers({ subtotal, consultation }: { subtotal: number; consultation: boolean }) {
+function Offers({ subtotal, consultation, visit }: { subtotal: number; consultation: boolean; visit: VisitPricing }) {
   return (
     <div className="space-y-2 text-sm">
-      {!consultation && (
-        <p className={`rounded-xl p-3 ${subtotal >= VISITING_WAIVER_MIN ? "bg-success-50 text-emerald-700" : "bg-secondary-50 text-amber-800"}`}>
-          🎁 {subtotal >= VISITING_WAIVER_MIN ? "Visiting fee waived on your order!" : `Add ${inr(VISITING_WAIVER_MIN - subtotal)} more to waive the ${inr(VISITING_CHARGE)} visiting fee.`}
-        </p>
-      )}
+      <p className="rounded-xl bg-slate-100 p-3 text-ink-muted">
+        🚗 Visiting charge: <b className="text-ink">{consultation ? "included in the visit fee" : inr(visit.base)}</b> within {visit.freeKm} km of {BASE.name.split(",")[0]}, then {inr(visit.perKm)}/km{visit.max ? ` (max ${inr(visit.max)})` : ""}
+        {consultation ? " for the extra distance" : ""}. Final amount shows after you add your address.
+      </p>
       <p className={`rounded-xl p-3 ${subtotal > AUTO_DISCOUNT.minOrder ? "bg-success-50 text-emerald-700" : "bg-slate-100 text-ink-muted"}`}>
         🏷️ {AUTO_DISCOUNT.percent}% off on orders above {inr(AUTO_DISCOUNT.minOrder)} (max {inr(AUTO_DISCOUNT.maxOff)}){subtotal > AUTO_DISCOUNT.minOrder ? " — applied!" : ""}
       </p>

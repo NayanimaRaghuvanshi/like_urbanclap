@@ -62,6 +62,7 @@ const Op = z.discriminatedUnion("op", [
   z.object({ op: z.literal("waAlertAdd"), phone: z.string().max(20), apikey: z.string().trim().min(3, "Paste the API key CallMeBot sent you").max(40) }),
   z.object({ op: z.literal("waAlertRemove"), phone: z.string().max(20) }),
   z.object({ op: z.literal("waAlertTest") }),
+  z.object({ op: z.literal("visitPricing"), base: z.number().int().min(0).max(5000), freeKm: z.number().min(0).max(50), perKm: z.number().int().min(0).max(500), max: z.number().int().min(0).max(10000) }),
   z.object({ op: z.literal("changePassword"), current: z.string().max(200), next: z.string().max(200) }),
   z.object({ op: z.literal("waPreview"), text: z.string().max(500), phone: z.string().max(20).optional() }),
 ]);
@@ -158,6 +159,9 @@ export const POST = (req: Request) =>
       }
       case "waAlertRemove":
         mutate((d) => void (d.settings.waAlerts = (d.settings.waAlerts ?? []).filter((w) => w.phone !== normalizePhone(o.phone) && w.phone !== o.phone)));
+        break;
+      case "visitPricing":
+        mutate((d) => void (d.settings.visit = { base: o.base, freeKm: o.freeKm, perKm: o.perKm, max: o.max }));
         break;
       case "changePassword": {
         const err = changeAdminPassword(o.current, o.next);

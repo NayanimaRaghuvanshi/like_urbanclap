@@ -1,13 +1,13 @@
 import "server-only";
 import { categoryBySlug } from "./catalog";
-import { FREE_CANCEL_BEFORE_MIN, LATE_CANCEL_FEE } from "./config";
+import { DEFAULT_VISIT, FREE_CANCEL_BEFORE_MIN, LATE_CANCEL_FEE } from "./config";
 import { db, mutate, otp4, persist, savePhoto } from "./db";
 import { slotLabel, dateLabel, inr } from "./format";
 import { checkServiceable } from "./geo";
 import { notify } from "./notify";
 import { computeQuote } from "./pricing";
 import { bookingDuration, pickProvider, slotAvailability, slotEpoch, type AvailabilityInput } from "./slots";
-import type { Address, Booking, BookingStatus, CategorySlug, Review } from "./types";
+import type { Address, Booking, BookingStatus, CategorySlug, Review, VisitPricing } from "./types";
 
 export class BookingError extends Error {
   constructor(message: string, public status = 400) {
@@ -43,7 +43,10 @@ export interface CreateBookingInput {
   promoCode?: string;
 }
 
-export function quoteFor(items: { serviceId: string; qty: number }[], promoCode?: string) {
+/** Current visiting-charge rules (admin overrides or defaults). */
+export const visitPricing = (): VisitPricing => ({ ...DEFAULT_VISIT, ...(db().settings.visit ?? {}) });
+
+export function quoteFor(items: { serviceId: string; qty: number }[], promoCode?: string, distanceM?: number) {
   const d = db();
   const lines = items.map((i) => {
     const s = d.services.find((x) => x.id === i.serviceId && x.isActive);
@@ -55,14 +58,14 @@ export function quoteFor(items: { serviceId: string; qty: number }[], promoCode?
   if (cats.size > 1) throw new BookingError("Please book one service category at a time");
   const promo = promoCode ? d.promos.find((p) => p.code.toUpperCase() === promoCode.trim().toUpperCase()) : null;
   if (promoCode && !promo) throw new BookingError("Invalid promo code");
-  const quote = computeQuote(lines, { consultationOnly: lines.every((l) => l.isConsultation), promo });
+  const quote = computeQuote(lines, { consultationOnly: lines.every((l) => l.isConsultation), promo, distanceM, visit: visitPricing() });
   return { lines, quote, category: lines[0].category as CategorySlug, promo };
 }
 
 export function createBooking(input: CreateBookingInput): Booking {
-  const { lines, quote, category } = quoteFor(input.items, input.promoCode);
   const geo = checkServiceable(input.address);
   if (!geo.serviceable) throw new BookingError(`This address is ${(geo.distanceM / 1000).toFixed(1)} km away — outside our service area.`);
+  const { lines, quote, category } = quoteFor(input.items, input.promoCode, geo.distanceM);
 
   const items = lines.map(({ serviceId, name, price, qty, durationMin }) => ({ serviceId, name, price, qty, durationMin }));
   const duration = bookingDuration({ items });

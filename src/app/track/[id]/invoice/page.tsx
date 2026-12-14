@@ -55,7 +55,7 @@ export default async function Invoice({ params }: { params: { id: string } }) {
         </table>
         <dl className="ml-auto mt-4 w-full max-w-xs space-y-1 text-sm">
           <div className="flex justify-between"><dt>Subtotal</dt><dd>{inr(q.subtotal)}</dd></div>
-          {q.visitingCharge > 0 && <div className="flex justify-between"><dt>Visiting charge</dt><dd>{inr(q.visitingCharge)}</dd></div>}
+          {q.visitingCharge > 0 && <div className="flex justify-between"><dt>Visiting charge{q.distanceKm !== undefined ? ` (${q.distanceKm} km)` : ""}</dt><dd>{inr(q.visitingCharge)}</dd></div>}
           {q.discount > 0 && <div className="flex justify-between"><dt>{q.discountLabel}</dt><dd>−{inr(q.discount)}</dd></div>}
           <div className="flex justify-between"><dt>Taxable value</dt><dd>{inr(q.taxable)}</dd></div>
           <div className="flex justify-between"><dt>CGST 9%</dt><dd>{inr(q.gst / 2)}</dd></div>
