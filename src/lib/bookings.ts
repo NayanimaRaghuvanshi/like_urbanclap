@@ -193,6 +193,7 @@ export function assignProvider(id: string, providerId: string) {
     const p = d.providers.find((x) => x.id === providerId);
     if (!b || !p) throw new BookingError("Not found", 404);
     if (!["confirmed", "assigned"].includes(b.status)) throw new BookingError("Can only assign before the pro is on the way");
+    if (b.providerId === p.id) throw new BookingError(`${p.name} is already assigned to this job`);
     b.providerId = p.id;
     pushStatus(b, "assigned", p.name);
     notify([

@@ -69,6 +69,8 @@ export interface Provider {
   certifications: string[];
   gallery: string[]; // WallArt variants
   leaveDates: string[]; // YYYY-MM-DD
+  /** WhatsApp job alerts via CallMeBot, set up by the professional */
+  waAlert?: { phone: string; apikey: string };
   avatarHue: number;
 }
 

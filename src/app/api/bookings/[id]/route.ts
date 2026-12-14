@@ -3,6 +3,7 @@ import { body, fail, handle, ok } from "@/lib/api";
 import { addReview, bookingView, cancelBooking, getBooking, rescheduleBooking } from "@/lib/bookings";
 import { currentPhone, deviceBookings, isAdmin } from "@/lib/session";
 import { alertStaff } from "@/lib/push";
+import { notifyProviderJob } from "@/lib/jobAlerts";
 import { dateLabel, slotLabel } from "@/lib/format";
 
 export const dynamic = "force-dynamic";
@@ -35,11 +36,15 @@ export const POST = (req: Request, { params }: Ctx) =>
     if (r.error) return r.error;
     const a = await body(req, Action);
     if (a.action === "cancel") {
-      cancelBooking(params.id, "customer");
+      const cb = cancelBooking(params.id, "customer");
+      await notifyProviderJob(cb.providerId, cb, "cancelled");
       await alertStaff({ title: `❌ Booking cancelled · ${params.id}`, body: `${r.b.customerName} cancelled ${dateLabel(r.b.date, { day: "numeric", month: "short" })}, ${slotLabel(r.b.slot)}`, url: `/admin?booking=${encodeURIComponent(params.id)}`, tag: params.id });
     }
     if (a.action === "reschedule") {
-      rescheduleBooking(params.id, a.date, a.slot);
+      const before = r.b.providerId;
+      const rb = rescheduleBooking(params.id, a.date, a.slot);
+      if (before && before !== rb.providerId) await notifyProviderJob(before, rb, "unassigned");
+      await notifyProviderJob(rb.providerId, rb, before === rb.providerId ? "rescheduled" : "assigned");
       await alertStaff({ title: `🔁 Booking rescheduled · ${params.id}`, body: `${r.b.customerName} moved to ${dateLabel(a.date, { weekday: "short", day: "numeric", month: "short" })}, ${slotLabel(a.slot)}`, url: `/admin?booking=${encodeURIComponent(params.id)}`, tag: params.id });
     }
     if (a.action === "review") addReview(params.id, r.b.customerPhone, a.rating, a.text);

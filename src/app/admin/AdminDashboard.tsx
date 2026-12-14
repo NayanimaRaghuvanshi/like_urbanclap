@@ -2,6 +2,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { api, useToast } from "@/components/store";
+import { PushAlertsCard, WhatsAppAlertsCard } from "@/components/AlertCards";
 import { Badge, Sheet, Stars } from "@/components/ui";
 import type { BookingView } from "@/lib/bookings";
 import { CATEGORIES, categoryBySlug } from "@/lib/catalog";
@@ -81,8 +82,13 @@ export function AdminDashboard(p: Props) {
           ⚠️ <b>You&apos;re using the default password (admin123).</b> Anyone who guesses it can see your customers&apos; details. Tap <b>Change password</b> above now.
         </div>
       )}
-      <AlertsCard devices={p.pushDevices} />
-      <WhatsAppAlertsCard numbers={p.waAlerts} run={run} />
+      <PushAlertsCard endpoint="/api/admin/push" devices={p.pushDevices} what="new booking" appName="HS Admin" />
+      <WhatsAppAlertsCard
+        numbers={p.waAlerts}
+        onAdd={(phone, apikey) => run({ op: "waAlertAdd", phone, apikey }, "Saved — check WhatsApp for the confirmation")}
+        onRemove={(phone) => run({ op: "waAlertRemove", phone }, "Removed")}
+        onTest={() => run({ op: "waAlertTest" }, "Test sent — check WhatsApp")}
+      />
       <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
         <Stat label="Active bookings" value={p.analytics.active} />
         <Stat label="Completed" value={p.analytics.completed} />
@@ -176,6 +182,9 @@ function BookingsTab({ bookings, providers, today, run }: Props & { run: Run }) 
 function ManageBooking({ b, providers, run }: { b: AdminBooking; providers: Provider[]; run: Run }) {
   const eligible = providers.filter((p) => p.isActive && p.categories.includes(b.category));
   const [pid, setPid] = useState(b.providerId ?? eligible[0]?.id ?? "");
+  // Keep the dropdown showing whoever is actually assigned after an assign/add.
+  useEffect(() => setPid(b.providerId ?? eligible[0]?.id ?? ""), [b.providerId]); // eslint-disable-line react-hooks/exhaustive-deps
+  const assigned = providers.find((x) => x.id === b.providerId);
   const [adding, setAdding] = useState(false);
   const [created, setCreated] = useState<{ name: string; phone: string; pin: string } | null>(null);
   const canAssign = ["confirmed", "assigned"].includes(b.status);
@@ -201,9 +210,10 @@ function ManageBooking({ b, providers, run }: { b: AdminBooking; providers: Prov
               <select className="input" value={pid} onChange={(e) => setPid(e.target.value)} aria-label="Professional">
                 {eligible.map((p) => <option key={p.id} value={p.id}>{p.name} · {p.phone}{p.rating > 0 ? ` (⭐ ${p.rating})` : ""}{p.leaveDates.includes(b.date) ? " — on leave" : ""}</option>)}
               </select>
-              <button className="btn-primary shrink-0" disabled={!pid} onClick={() => run({ op: "assign", bookingId: b.id, providerId: pid }, "Assigned")}>{b.providerId ? "Reassign" : "Assign"}</button>
+              <button className="btn-primary shrink-0" disabled={!pid || pid === b.providerId} onClick={() => run({ op: "assign", bookingId: b.id, providerId: pid }, "Assigned — professional notified")}>{b.providerId ? (pid === b.providerId ? "Assigned ✓" : "Reassign") : "Assign"}</button>
             </div>
           )}
+          {assigned && <JobShare b={b} pro={assigned} />}
           {eligible.length === 0 && <p className="text-ink-muted">No {b.categoryName.toLowerCase()} professionals added yet. Add their details below and they'll be assigned to this booking.</p>}
           {eligible.length > 0 && !adding && <button className="btn-ghost btn-sm -ml-3" onClick={() => setAdding(true)}>+ Add a new professional</button>}
           {(eligible.length === 0 || adding) && <QuickAddPro b={b} run={run} onDone={(c) => { setAdding(false); setCreated(c); }} />}
@@ -229,6 +239,33 @@ function ManageBooking({ b, providers, run }: { b: AdminBooking; providers: Prov
         <p className="mb-1 font-semibold">Timeline</p>
         <ul className="space-y-1 text-xs text-ink-muted">{b.timeline.map((t, i) => <li key={i}>{new Date(t.at).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })} — {t.status}{t.note ? ` · ${t.note}` : ""}</li>)}</ul>
       </div>
+    </div>
+  );
+}
+
+/** One tap to send the job to the professional's WhatsApp (opens WhatsApp with the message typed out). */
+function JobShare({ b, pro }: { b: AdminBooking; pro: Provider }) {
+  const site = typeof window !== "undefined" ? window.location.origin : "";
+  const text = [
+    `Hi ${pro.name.split(" ")[0]}, new HomeServ job for you:`,
+    `🧾 ${b.id}`,
+    `🧰 ${b.items.map((i) => i.name + (i.qty > 1 ? ` × ${i.qty}` : "")).join(", ")}`,
+    `📅 ${dateLabel(b.date)}, ${slotLabel(b.slot)}`,
+    `📍 ${[b.address.line1, b.address.building, b.address.landmark, b.address.locality, b.address.pin].filter(Boolean).join(", ")}`,
+    `🗺️ https://www.google.com/maps/dir/?api=1&destination=${b.address.lat},${b.address.lng}`,
+    `💰 ${b.paymentStatus === "paid" ? "Paid online" : `Collect ${inr(b.quote.total)} after the job`}`,
+    `📝 ${b.notes}`,
+    "",
+    `Open your jobs: ${site}/pro`,
+    "Tap “I'm on the way”, then ask the customer for the START code when you arrive and the END code when you finish.",
+  ].join("\n");
+  const wa = `https://wa.me/${pro.phone.replace(/\D/g, "")}?text=${encodeURIComponent(text)}`;
+  return (
+    <div className="flex flex-wrap items-center gap-2 rounded-xl bg-slate-50 p-3">
+      <span className="flex-1 text-ink-muted">
+        {pro.name} gets an automatic alert if they turned on job alerts in their app. To be sure, send the details on WhatsApp too:
+      </span>
+      <a className="btn btn-sm bg-[#25D366] text-white hover:bg-[#1ebe57]" href={wa} target="_blank" rel="noopener noreferrer">💬 Send job on WhatsApp</a>
     </div>
   );
 }
@@ -475,167 +512,6 @@ function InboxTab({ waitlist, contacts, notifications }: Props) {
       <section><h2 className="mb-2 font-semibold">Waitlist — {waitlist.length}</h2><Table head={["When", "Phone", "Email", "Area"]} empty="No waitlist sign-ups." rows={waitlist.slice().reverse().map((w) => [relTime(w.at), w.phone ?? "—", w.email ?? "—", w.locality ?? "—"])} /></section>
       <section><h2 className="mb-2 font-semibold">Contact messages — {contacts.length}</h2><Table head={["When", "Name", "Phone", "Message"]} empty="No messages." rows={contacts.map((c) => [relTime(c.at), c.name, c.phone, c.message])} /></section>
       <section><h2 className="mb-2 font-semibold">Notification log (SMS / WhatsApp / Email)</h2><Table head={["When", "Channel", "To", "Booking", "Message"]} empty="Nothing sent yet." rows={notifications.map((n) => [relTime(n.at), n.channel, `${n.audience}: ${n.to}`, n.bookingId ?? "—", n.message])} /></section>
-    </div>
-  );
-}
-
-function urlB64ToUint8Array(b64: string) {
-  const pad = "=".repeat((4 - (b64.length % 4)) % 4);
-  const raw = atob((b64 + pad).replace(/-/g, "+").replace(/_/g, "/"));
-  return Uint8Array.from(raw, (c) => c.charCodeAt(0));
-}
-
-/** Turn on push notifications for new bookings on this phone/computer. */
-function AlertsCard({ devices }: { devices: number }) {
-  const router = useRouter();
-  const toast = useToast();
-  const [state, setState] = useState<"checking" | "unsupported" | "ios-install" | "blocked" | "off" | "on">("checking");
-  const [endpoint, setEndpoint] = useState<string>();
-  const [busy, setBusy] = useState(false);
-
-  useEffect(() => {
-    (async () => {
-      const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
-      const standalone = window.matchMedia("(display-mode: standalone)").matches || (navigator as unknown as { standalone?: boolean }).standalone === true;
-      if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) return setState(ios && !standalone ? "ios-install" : "unsupported");
-      if (Notification.permission === "denied") return setState("blocked");
-      const reg = await navigator.serviceWorker.register("/sw.js");
-      const sub = await reg.pushManager.getSubscription();
-      setEndpoint(sub?.endpoint);
-      setState(sub ? "on" : "off");
-    })().catch(() => setState("unsupported"));
-  }, []);
-
-  async function enable() {
-    setBusy(true);
-    try {
-      const perm = await Notification.requestPermission();
-      if (perm !== "granted") {
-        setState(perm === "denied" ? "blocked" : "off");
-        return;
-      }
-      const { publicKey } = await api<{ publicKey: string }>("/api/admin/push");
-      const reg = await navigator.serviceWorker.register("/sw.js");
-      await navigator.serviceWorker.ready;
-      const sub = (await reg.pushManager.getSubscription()) ?? (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlB64ToUint8Array(publicKey) }));
-      const json = sub.toJSON() as { endpoint: string; keys: { p256dh: string; auth: string } };
-      const label = /android/i.test(navigator.userAgent) ? "Android phone" : /iphone|ipad/i.test(navigator.userAgent) ? "iPhone" : "Computer";
-      const r = await api<{ sent: number }>("/api/admin/push", { json: { op: "subscribe", subscription: { endpoint: json.endpoint, keys: json.keys }, label } });
-      setEndpoint(json.endpoint);
-      setState("on");
-      toast(r.sent ? "Alerts on — you should see a test notification now" : "Alerts on", "ok");
-      router.refresh();
-    } catch (e) {
-      toast((e as Error).message || "Couldn't turn on alerts", "err");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function disable() {
-    setBusy(true);
-    try {
-      const reg = await navigator.serviceWorker.getRegistration("/sw.js");
-      const sub = await reg?.pushManager.getSubscription();
-      await sub?.unsubscribe();
-      await api("/api/admin/push", { json: { op: "unsubscribe", endpoint: endpoint ?? sub?.endpoint } });
-      setState("off");
-      router.refresh();
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  const tone = state === "on" ? "border-success/40 bg-success-50" : "border-secondary/40 bg-secondary-50";
-  return (
-    <div className={`mt-4 flex flex-wrap items-center gap-3 rounded-2xl border p-4 text-sm ${tone}`}>
-      <span className="text-2xl">{state === "on" ? "🔔" : "🔕"}</span>
-      <div className="min-w-[200px] flex-1">
-        <p className="font-semibold">
-          {state === "on" ? "Booking alerts are ON for this device" : "Get a notification for every new booking"}
-        </p>
-        <p className="text-ink-muted">
-          {state === "checking" && "Checking this device…"}
-          {state === "on" && "New bookings, cancellations and reschedules will pop up here, even when this page is closed."}
-          {state === "off" && "Turn on alerts on each phone or computer that should be notified."}
-          {state === "blocked" && "Notifications are blocked for this site. Allow them in your browser's site settings (🔒 icon next to the address), then reload."}
-          {state === "ios-install" && "On iPhone: tap Share ⬆️ → “Add to Home Screen”, open HS Admin from your home screen, log in, then tap Turn on alerts."}
-          {state === "unsupported" && "This browser can't show notifications. Use Chrome on Android or a computer."}
-          {devices > 0 && ` · ${devices} device${devices > 1 ? "s" : ""} receiving alerts`}
-        </p>
-      </div>
-      {state === "off" && <button className="btn-primary" disabled={busy} onClick={enable}>{busy ? "Turning on…" : "🔔 Turn on alerts"}</button>}
-      {state === "on" && (
-        <div className="flex gap-2">
-          <button className="btn-outline btn-sm" disabled={busy} onClick={async () => { const r = await api<{ sent: number }>("/api/admin/push", { json: { op: "test", endpoint } }); toast(r.sent ? "Test sent" : "Couldn't reach this device — try turning alerts off and on", r.sent ? "ok" : "err"); }}>Send test</button>
-          <button className="btn-ghost btn-sm" disabled={busy} onClick={disable}>Turn off</button>
-        </div>
-      )}
-    </div>
-  );
-}
-
-/** Booking alerts on the owner's WhatsApp via CallMeBot (free; you link your own number once). */
-function WhatsAppAlertsCard({ numbers, run }: { numbers: string[]; run: Run }) {
-  const [open, setOpen] = useState(false);
-  const [phone, setPhone] = useState("");
-  const [key, setKey] = useState("");
-  const [busy, setBusy] = useState(false);
-  const on = numbers.length > 0;
-  return (
-    <div className={`mt-3 rounded-2xl border p-4 text-sm ${on ? "border-success/40 bg-success-50" : "border-secondary/40 bg-secondary-50"}`}>
-      <div className="flex flex-wrap items-center gap-3">
-        <span className="text-2xl">💬</span>
-        <div className="min-w-[200px] flex-1">
-          <p className="font-semibold">{on ? "WhatsApp booking alerts are ON" : "Get booking alerts on WhatsApp"}</p>
-          <p className="text-ink-muted">{on ? `Sending to ${numbers.map((n) => n.replace(/^\+91(\d{5})(\d{5})$/, "+91 $1 $2")).join(", ")}` : "A WhatsApp message for every new booking, cancellation and reschedule. Free, 2-minute setup."}</p>
-        </div>
-        <div className="flex gap-2">
-          {on && <button className="btn-outline btn-sm" disabled={busy} onClick={async () => { setBusy(true); await run({ op: "waAlertTest" }, "Test sent — check WhatsApp"); setBusy(false); }}>Send test</button>}
-          <button className={on ? "btn-ghost btn-sm" : "btn-primary"} onClick={() => setOpen((v) => !v)}>{open ? "Close" : on ? "Add / remove numbers" : "💬 Set up WhatsApp alerts"}</button>
-        </div>
-      </div>
-      {open && (
-        <div className="mt-4 grid gap-4 rounded-xl bg-white p-4 md:grid-cols-2">
-          <ol className="list-decimal space-y-2 pl-5 text-ink">
-            <li>
-              Open{" "}
-              <a className="font-semibold text-primary underline" href="https://www.callmebot.com/blog/free-api-whatsapp-messages/" target="_blank" rel="noopener noreferrer">CallMeBot&apos;s WhatsApp page</a>{" "}
-              and save the phone number it shows in your contacts.
-            </li>
-            <li>From the WhatsApp that should get alerts, send that contact: <b>I allow callmebot to send me messages</b></li>
-            <li>Within a minute you&apos;ll get a reply with your <b>API key</b> (a number like 123456).</li>
-            <li>Enter your WhatsApp number and that key here, then tap <b>Save</b>. You&apos;ll get a confirmation message straight away.</li>
-          </ol>
-          <form
-            className="space-y-3"
-            onSubmit={async (e) => {
-              e.preventDefault();
-              setBusy(true);
-              const okk = await run({ op: "waAlertAdd", phone, apikey: key.trim() }, "Saved — check WhatsApp for the confirmation");
-              setBusy(false);
-              if (okk) (setPhone(""), setKey(""), setOpen(false));
-            }}
-          >
-            <label className="block"><span className="label">Your WhatsApp number</span>
-              <div className="flex gap-2"><span className="input flex w-14 shrink-0 items-center justify-center text-ink-muted">+91</span><input className="input" inputMode="numeric" placeholder="10-digit number" value={phone} onChange={(e) => setPhone(e.target.value.replace(/\D/g, "").slice(0, 10))} /></div>
-            </label>
-            <label className="block"><span className="label">CallMeBot API key</span><input className="input" placeholder="e.g. 123456" value={key} onChange={(e) => setKey(e.target.value)} autoComplete="off" /></label>
-            <button className="btn-primary w-full" disabled={busy || phone.length !== 10 || key.trim().length < 3}>{busy ? "Checking…" : "Save & send confirmation"}</button>
-            {numbers.length > 0 && (
-              <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200">
-                {numbers.map((n) => (
-                  <li key={n} className="flex items-center justify-between px-3 py-2">
-                    <span>{n.replace(/^\+91(\d{5})(\d{5})$/, "+91 $1 $2")}</span>
-                    <button type="button" className="text-xs font-semibold text-danger" onClick={() => confirm(`Stop WhatsApp alerts to ${n}?`) && run({ op: "waAlertRemove", phone: n }, "Removed")}>Remove</button>
-                  </li>
-                ))}
-              </ul>
-            )}
-            <p className="text-xs text-ink-muted">Add a number for each person who should be told (owner, manager). CallMeBot is a free third-party service; messages may occasionally be delayed.</p>
-          </form>
-        </div>
-      )}
     </div>
   );
 }

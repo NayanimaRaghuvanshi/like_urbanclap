@@ -28,6 +28,7 @@ export default async function ProPage() {
   const reviews = visibleReviews((r) => r.providerId === p.id).slice(0, 5);
   return (
     <ProDashboard
+      alerts={{ devices: (db().pushSubs ?? []).filter((s) => s.providerId === p.id).length, wa: p.waAlert ? [p.waAlert.phone] : [] }}
       provider={{ name: p.name, rating: p.rating, totalJobs: p.totalJobs, categories: p.categories.map((c) => categoryBySlug(c)?.shortName ?? c), leaveDates: p.leaveDates }}
       jobs={jobs}
       reviews={reviews}

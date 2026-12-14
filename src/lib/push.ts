@@ -36,8 +36,8 @@ export interface Alert {
 }
 
 /** Send an alert to every subscribed device. Never throws; removes subscriptions that have expired. */
-async function pushStaff(a: Alert, only?: string[]): Promise<{ sent: number; failed: number }> {
-  const subs = (db().pushSubs ?? []).filter((s) => !only || only.includes(s.endpoint));
+async function pushTo(a: Alert, pick: (s: PushSub) => boolean): Promise<{ sent: number; failed: number }> {
+  const subs = (db().pushSubs ?? []).filter(pick);
   if (!subs.length) return { sent: 0, failed: 0 };
   const { publicKey, privateKey } = vapidKeys();
   const subject = SITE_URL.startsWith("https://") ? SITE_URL : "mailto:hello@homeserv.in";
@@ -100,7 +100,24 @@ async function whatsappStaff(a: Alert): Promise<{ sent: number; failed: number }
 
 /** Alert the owner/staff on every channel they set up: phone/computer notifications and WhatsApp. Never throws. */
 export async function alertStaff(a: Alert, onlyPushEndpoints?: string[]): Promise<{ sent: number; failed: number }> {
-  if (onlyPushEndpoints) return pushStaff(a, onlyPushEndpoints);
-  const [p, w] = await Promise.all([pushStaff(a), whatsappStaff(a)]);
+  if (onlyPushEndpoints) return pushTo(a, (s) => onlyPushEndpoints.includes(s.endpoint));
+  const [p, w] = await Promise.all([pushTo(a, (s) => !s.providerId), whatsappStaff(a)]);
   return { sent: p.sent + w.sent, failed: p.failed + w.failed };
+}
+
+/* ---------- Professionals: job alerts ---------- */
+
+/** Notify one professional on their phone (push) and WhatsApp (if they linked it). Never throws. */
+export async function alertProvider(providerId: string, a: Alert): Promise<{ sent: number; failed: number }> {
+  const p = db().providers.find((x) => x.id === providerId);
+  if (!p) return { sent: 0, failed: 0 };
+  const push = pushTo(a, (s) => s.providerId === providerId);
+  const wa = p.waAlert
+    ? sendWaAlert(p.waAlert.phone, p.waAlert.apikey, waAlertText(a)).then(
+        () => ({ sent: 1, failed: 0 }),
+        (e) => (console.error("[wa-alert pro]", (e as Error).message), { sent: 0, failed: 1 })
+      )
+    : Promise.resolve({ sent: 0, failed: 0 });
+  const [x, y] = await Promise.all([push, wa]);
+  return { sent: x.sent + y.sent, failed: x.failed + y.failed };
 }

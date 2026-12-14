@@ -2,6 +2,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { api, useToast } from "@/components/store";
+import { PushAlertsCard, WhatsAppAlertsCard } from "@/components/AlertCards";
 import { Badge, Stars } from "@/components/ui";
 import type { BookingView } from "@/lib/bookings";
 import { dateLabel, inr, relTime, slotLabel } from "@/lib/format";
@@ -42,7 +43,8 @@ export function ProLogin() {
   );
 }
 
-export function ProDashboard({ provider, jobs, reviews, dates }: { provider: { name: string; rating: number; totalJobs: number; categories: string[]; leaveDates: string[] }; jobs: Job[]; reviews: Review[]; dates: string[] }) {
+export function ProDashboard({ provider, jobs, reviews, dates, alerts }: {
+  alerts: { devices: number; wa: string[] }; provider: { name: string; rating: number; totalJobs: number; categories: string[]; leaveDates: string[] }; jobs: Job[]; reviews: Review[]; dates: string[] }) {
   const router = useRouter();
   const toast = useToast();
   const [tab, setTab] = useState<"today" | "upcoming" | "history">("today");
@@ -73,6 +75,27 @@ export function ProDashboard({ provider, jobs, reviews, dates }: { provider: { n
           <p className="text-sm text-ink-muted">{provider.categories.join(", ")}{provider.rating > 0 ? ` · ⭐ ${provider.rating}` : ""} · {provider.totalJobs} jobs</p>
         </div>
         <button className="btn-outline btn-sm" onClick={async () => { await api("/api/pro/logout", { method: "POST" }); router.refresh(); }}>Log out</button>
+      </div>
+      <div>
+        <PushAlertsCard endpoint="/api/pro/push" devices={alerts.devices} what="new job assigned to you" appName="HomeServ" />
+        <WhatsAppAlertsCard
+          numbers={alerts.wa}
+          multiple={false}
+          what="job assigned to you, cancellation or time change"
+          onAdd={async (phone, apikey) => {
+            try {
+              await api("/api/pro/wa", { json: { op: "add", phone, apikey } });
+              toast("Saved — check WhatsApp for the confirmation", "ok");
+              router.refresh();
+              return true;
+            } catch (e) {
+              toast((e as Error).message, "err");
+              return false;
+            }
+          }}
+          onRemove={async () => { await api("/api/pro/wa", { json: { op: "remove" } }); router.refresh(); }}
+          onTest={async () => { await api("/api/pro/wa", { json: { op: "test" } }); toast("Test sent — check WhatsApp", "ok"); }}
+        />
       </div>
       <div className="grid grid-cols-3 gap-3">
         <Stat label="Active jobs" value={String(active.length)} />

@@ -23,6 +23,8 @@ export interface PushSub {
   keys: { p256dh: string; auth: string };
   label: string;
   createdAt: string;
+  /** Set for a professional's device; unset = owner/admin device */
+  providerId?: string;
 }
 
 export interface DB {

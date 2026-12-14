@@ -3,6 +3,8 @@ import { body, fail, handle, normalizePhone, ok } from "@/lib/api";
 import { advanceBooking, assignProvider, cancelBooking } from "@/lib/bookings";
 import { smsNextCode } from "@/lib/jobCodes";
 import { alertStaff, sendWaAlert } from "@/lib/push";
+import { notifyProviderJob } from "@/lib/jobAlerts";
+import { getBooking } from "@/lib/bookings";
 import { mutate, resetDb } from "@/lib/db";
 import { changeAdminPassword, isAdmin } from "@/lib/session";
 import { SUPPORT_PHONE } from "@/lib/config";
@@ -69,12 +71,17 @@ export const POST = (req: Request) =>
     if (!isAdmin()) return fail("Admin login required", 401);
     const o = await body(req, Op);
     switch (o.op) {
-      case "assign":
-        assignProvider(o.bookingId, o.providerId);
+      case "assign": {
+        const before = getBooking(o.bookingId)?.providerId;
+        const b = assignProvider(o.bookingId, o.providerId);
+        await Promise.all([notifyProviderJob(o.providerId, b, "assigned"), before && before !== o.providerId ? notifyProviderJob(before, b, "unassigned") : null]);
         break;
-      case "cancel":
-        cancelBooking(o.bookingId, "admin");
+      }
+      case "cancel": {
+        const b = cancelBooking(o.bookingId, "admin");
+        await notifyProviderJob(b.providerId, b, "cancelled");
         break;
+      }
       case "advance":
         advanceBooking(o.bookingId, o.action, { otp: o.otp, admin: true });
         await smsNextCode(o.bookingId, o.action);
