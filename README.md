@@ -67,7 +67,7 @@ cleaned up automatically on first load.
 - **Availability**: a slot is open when an active, non-on-leave pro in that category is free for the job's
   full duration (capped at 4 h/day per booking), minus unassigned bookings, limited by admin capacity and
   blocked slots. Bookings auto-assign the least-loaded, highest-rated free pro.
-- **Pricing**: visiting charge by straight-line distance from the base — ₹149 within 3 km, +₹10 per extra km, max ₹499 (editable in Admin → Services; consultations pay only the extra-km part);
+- **Pricing**: visiting charge by straight-line distance from the base — ₹149 within 3 km, +₹7 per extra km, max ₹499 (editable in Admin → Services; consultations pay only the extra-km part);
   10% off above ₹500, max ₹200 (a promo code replaces it if better); GST 18%. Prices are always
   recomputed server-side.
 - **Cancellation**: free up to 2 h before the slot, ₹50 after; reschedule allowed up to 2 h before.

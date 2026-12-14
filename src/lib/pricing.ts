@@ -22,7 +22,7 @@ export function visitCharge(distanceM: number | undefined, cfg: VisitPricing = D
 
 /**
  * Pricing rules
- *  - Visiting charge by distance from our base (default ₹149 within 3 km, +₹10/km after, max ₹499).
+ *  - Visiting charge by distance from our base (default ₹149 within 3 km, +₹7/km after, max ₹499).
  *    Consultation-only carts pay just the extra-distance part.
  *  - Auto offer: 10% off orders above ₹500, max ₹200. A valid promo code replaces it if it gives more.
  *  - GST 18% on (subtotal + visiting − discount).

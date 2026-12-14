@@ -74,22 +74,22 @@ test("serviceability: unrestricted by default, 2 km when configured", () => {
 
 test("pricing: distance-based visiting charge, auto discount, GST", async () => {
   const { visitCharge } = await import("../src/lib/pricing.ts");
-  // ₹149 within 3 km, +₹10 per extra km (rounded up), max ₹499
+  // ₹149 within 3 km, +₹7 per extra km (rounded up), max ₹499
   assert.equal(visitCharge(2000).charge, 149);
   assert.equal(visitCharge(3000).charge, 149);
-  assert.equal(visitCharge(3100).charge, 159);
-  assert.equal(visitCharge(11000).charge, 229);
+  assert.equal(visitCharge(3100).charge, 156);
+  assert.equal(visitCharge(11000).charge, 205);
   assert.equal(visitCharge(11000).km, 11);
-  assert.equal(visitCharge(60000).charge, 499);
+  assert.equal(visitCharge(80000).charge, 499);
   assert.equal(visitCharge(undefined).charge, 149); // address not known yet → minimum
-  assert.equal(visitCharge(11000, undefined, true).charge, 80); // consultation: extra km only
+  assert.equal(visitCharge(11000, undefined, true).charge, 56); // consultation: extra km only
   assert.equal(visitCharge(2000, undefined, true).charge, 0);
   assert.equal(visitCharge(11000, { base: 99, freeKm: 5, perKm: 15, max: 0 }).charge, 99 + 6 * 15);
 
   const near = computeQuote([{ price: 99, qty: 1 }, { price: 149, qty: 1 }], { distanceM: 2000 });
   assert.deepEqual([near.subtotal, near.visitingCharge, near.discount, near.gst, near.total], [248, 149, 0, 71, 468]);
   const far = computeQuote([{ price: 49, qty: 1 }], { distanceM: 11000 });
-  assert.equal(far.visitingCharge, 229);
+  assert.equal(far.visitingCharge, 205);
   assert.equal(far.distanceKm, 11);
   const big = computeQuote([{ price: 499, qty: 1 }, { price: 149, qty: 1 }], { distanceM: 1000 });
   assert.equal(big.discount, 65); // 10% of 648
